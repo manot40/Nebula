@@ -1,9 +1,12 @@
 package emu.nebula.game.activity;
 
+import emu.nebula.Nebula;
 import emu.nebula.game.GameContext;
 import emu.nebula.game.GameContextModule;
+
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
+
 import lombok.Getter;
 
 @Getter
@@ -96,20 +99,38 @@ public class ActivityModule extends GameContextModule {
         //this.activities.add(2010404);
         
         // The Brushstrokes of the Unknown
-        this.activities.add(1011301);
-        this.activities.add(1011302);
-        this.activities.add(1011303);
-        this.activities.add(1011304);
+        //this.activities.add(1011301);
+        //this.activities.add(1011302);
+        //this.activities.add(1011303);
+        //this.activities.add(1011304);
+        
+        // A Riot of Blooms, A Scent of Sweetbrew
+        //this.activities.add(1011401);
+        //this.activities.add(1011402);
+        //this.activities.add(1011403);
+        //this.activities.add(1011404);
+        
+        // Snowy Night Duel: Suspect X on the Enchanted Stage
+        this.activities.add(2010501);
+        this.activities.add(2010502);
+        this.activities.add(2010503);
+        this.activities.add(2010504);
         
         // ===== Joint Drills (Finale Echoing) =====
-        //this.activities.add(510003); // Causes soft lock in event screen
+        // Register one season at a time (configured or latest started) so the client does not
+        // list duplicate event entries or mix rankings across seasons.
+        int drillSeason = context.getJointDrillModule().resolveSeason();
+
+        if (drillSeason > 0) {
+            this.activities.add(drillSeason);
+            Nebula.getLogger().info("Joint Drill season {} registered.", drillSeason);
+        }
         
         // ===== Etc Events =====
         
         // Trial activities
-        this.activities.add(700133);
-        this.activities.add(700134);
-        this.activities.add(700135);
+        this.activities.add(700136);
+        this.activities.add(700137);
         
         // Tower defense activity
         //this.activities.add(102002); // Missing image on client - probably removed

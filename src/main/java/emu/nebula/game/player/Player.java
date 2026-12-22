@@ -73,6 +73,7 @@ public class Player implements GameDatabaseObject {
     private String signature;
     private boolean gender;
     private int headIcon;
+    private int avatarFrame;
     private int skinId;
     private int titlePrefix;
     private int titleSuffix;
@@ -317,23 +318,31 @@ public class Player implements GameDatabaseObject {
         return true;
     }
     
-    public boolean editHeadIcon(int id) {
-        // Skip if we are not changing head icon
-        if (this.headIcon == id) {
-            return true;
-        }
-        
-        // Make sure we own the head icon
-        if (!getInventory().hasHeadIcon(id)) {
+    /**
+     * Edits the player's head icon and avatar frame
+     */
+    public boolean editHeadIcon(int headIcon, int avatarFrame) {
+        // Make sure we own the head icon and avatar frame
+        if (headIcon != this.headIcon && !getInventory().hasHeadIcon(headIcon)) {
             return false;
         }
-        
+
+        if (avatarFrame != this.avatarFrame && avatarFrame != 0 && !getInventory().hasAvatarFrame(avatarFrame)) {
+            return false;
+        }
+
+        // Skip if we are not changing head icon or avatar frame
+        if (this.headIcon == headIcon && this.avatarFrame == avatarFrame) {
+            return true;
+        }
+
         // Set
-        this.headIcon = id;
-        
+        this.headIcon = headIcon;
+        this.avatarFrame = avatarFrame;
+
         // Update in database
-        Nebula.getGameDatabase().update(this, this.getUid(), "headIcon", this.getHeadIcon());
-        
+        Nebula.getGameDatabase().update(this, this.getUid(), "headIcon", this.getHeadIcon(), "avatarFrame", this.getAvatarFrame());
+
         // Success
         return true;
     }
@@ -743,6 +752,9 @@ public class Player implements GameDatabaseObject {
         // Reset dorm dailies
         this.getDormManager().resetDailies();
         
+        // Pay out any season that ended since the last reset
+        this.getActivityManager().onDailyReset();
+
         // Check to reset weeklies
         if (resetWeekly) {
             // Add weekly boss entry item
@@ -1158,6 +1170,7 @@ public class Player implements GameDatabaseObject {
             .setGender(this.getGender())
             .setId(this.getUid())
             .setHeadIcon(this.getHeadIcon())
+            .setAvatorFrame(this.getAvatarFrame())
             .setSkinId(this.getSkinId())
             .setTitlePrefix(this.getTitlePrefix())
             .setTitleSuffix(this.getTitleSuffix())
@@ -1368,6 +1381,7 @@ public class Player implements GameDatabaseObject {
                 .setId(this.getUid())
                 .setWorldClass(this.getLevel())
                 .setHeadIcon(this.getHeadIcon())
+                .setAvatarFrame(this.getAvatarFrame())
                 .setNickName(this.getName())
                 .setSignature(this.getSignature())
                 .setTitlePrefix(this.getTitlePrefix())

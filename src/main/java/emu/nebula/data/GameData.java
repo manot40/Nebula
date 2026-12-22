@@ -8,6 +8,7 @@ public class GameData {
     // ===== Characters =====
     @Getter private static DataTable<CharacterDef> CharacterDataTable = new DataTable<>();
     @Getter private static DataTable<CharacterAdvanceDef> CharacterAdvanceDataTable = new DataTable<>();
+    @Getter private static DataTable<CharRaritySequenceDef> CharRaritySequenceDataTable = new DataTable<>();
     @Getter private static DataTable<CharacterSkillUpgradeDef> CharacterSkillUpgradeDataTable = new DataTable<>();
     @Getter private static DataTable<CharacterUpgradeDef> CharacterUpgradeDataTable = new DataTable<>();
     @Getter private static DataTable<CharItemExpDef> CharItemExpDataTable = new DataTable<>();
@@ -49,6 +50,7 @@ public class GameData {
     @Getter private static DataTable<ItemDef> ItemDataTable = new DataTable<>();
     @Getter private static DataTable<ProductionDef> ProductionDataTable = new DataTable<>();
     @Getter private static DataTable<PlayerHeadDef> PlayerHeadDataTable = new DataTable<>();
+    @Getter private static DataTable<PlayerHeadFrameDef> PlayerHeadFrameDataTable = new DataTable<>();
     @Getter private static DataTable<TitleDef> TitleDataTable = new DataTable<>();
     @Getter private static DataTable<HonorDef> HonorDataTable = new DataTable<>();
     @Getter private static DataTable<DropDef> DropDataTable = new DataTable<>();
@@ -143,6 +145,11 @@ public class GameData {
     // ===== Infinity Tower =====
     @Getter private static DataTable<InfinityTowerLevelDef> InfinityTowerLevelDataTable = new DataTable<>();
     @Getter private static DataTable<InfinityTowerDifficultyDef> InfinityTowerDifficultyDataTable = new DataTable<>();
+    @Getter private static DataTable<InfinityTowerSeasonControlDef> InfinityTowerSeasonControlDataTable = new DataTable<>();
+    @Getter private static DataTable<InfinityTowerSeasonStageDef> InfinityTowerSeasonStageDataTable = new DataTable<>();
+    @Getter private static DataTable<InfinityTowerSeasonFloorDef> InfinityTowerSeasonFloorDataTable = new DataTable<>();
+    @Getter private static DataTable<InfinityTowerSeasonControlStarRewardDef> InfinityTowerSeasonControlStarRewardDataTable = new DataTable<>();
+    @Getter private static DataTable<InfinityTowerSeasonStageStarRewardDef> InfinityTowerSeasonStageStarRewardDataTable = new DataTable<>();
     
     // ===== Vampire Survivor =====
     @Getter private static DataTable<VampireSurvivorDef> VampireSurvivorDataTable = new DataTable<>();
@@ -217,7 +224,11 @@ public class GameData {
     @Getter private static DataTable<TrialGroupDef> TrialGroupDataTable = new DataTable<>();
 
     // Activity: Joint Drill
+    @Getter private static DataTable<JointDrillControlDef> JointDrillControlDataTable = new DataTable<>();
+    @Getter private static DataTable<JointDrillLevelDef> JointDrillLevelDataTable = new DataTable<>();
     @Getter private static DataTable<JointDrill2LevelDef> JointDrill2LevelDataTable = new DataTable<>();
+    @Getter private static DataTable<JointDrillQuestDef> JointDrillQuestDataTable = new DataTable<>();
+    @Getter private static DataTable<JointDrillRankDef> JointDrillRankDataTable = new DataTable<>();
     
     // Activity: Levels
     @Getter private static DataTable<ActivityLevelsLevelDef> ActivityLevelsLevelDataTable = new DataTable<>();

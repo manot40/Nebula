@@ -7,7 +7,7 @@ import emu.nebula.game.inventory.ItemParamMap;
 import emu.nebula.util.WeightedList;
 
 public class GameConstants {
-    public static final String VERSION = "2.1.0";
+    public static final String VERSION = "2.3.0";
     public static int DATA_VERSION = 0;
     
     public static final ZoneId UTC_ZONE = ZoneId.of("UTC");
@@ -25,6 +25,7 @@ public class GameConstants {
     public static final int ENERGY_BUY_ITEM_ID = STELLANITE_DUST_ITEM_ID;
     public static final int EXP_ITEM_ID = 21;
     public static final int WEEKLY_ENTRY_ITEM_ID = 28;
+    public static final int TOWER_EXPRESS_PASS_ID = 30;
     public static final int JOINT_DRILL_TICKET_ID = 36;
     public static final int DORM_FURNITURE_COIN_ID = 701;
     
@@ -46,7 +47,7 @@ public class GameConstants {
     
     // Client limits
     public static final int MAX_FORMATIONS = 6;
-    public static final int MAX_SHOWCASE_IDS = 5;
+    public static final int MAX_SHOWCASE_IDS = 10;
     public static final int MAX_BUILDS = 100;
     public static final int MAX_PRESETS = 50;
     public static final int MAX_VITA_PROJECTS = 5;
@@ -108,6 +109,16 @@ public class GameConstants {
     public static final int DORM_BLOCKS_CONVERT_PROP = 1;
     public static final int DORM_DEFAULT_ROOM_ID = 701001;
     public static final int DORM_MAX_NAME_LENGTH = 20;
+    
+    // Joint Drill
+    public static final int JOINT_DRILL_RANK_LIST_LIMIT = 50;
+    public static final int JOINT_DRILL_MIN_RANK_DENOMINATOR = 100;
+    public static final int JOINT_DRILL_SEASON_ID_PREFIX = 510000;
+
+    // Infinity Tower
+    public static final int INFINITY_TOWER_SEASON_PREV_LEVEL_ID = 11090;
+    public static final int INFINITY_TOWER_SEASON_STAGE_TYPE_HARD = 2;
+    public static final int INFINITY_TOWER_SEASON_BUILD_TYPE_TRIAL = 2;
     
     // Etc
     public static final int REFRESH_TYPE_DAILY = 1;

@@ -31,6 +31,7 @@ public class JointDrillRankEntry implements GameDatabaseObject {
     private String name;
     private int level;
     private int headIcon;
+    private int avatarFrame;
     private int titlePrefix;
     private int titleSuffix;
     private int[] honor;
@@ -67,9 +68,15 @@ public class JointDrillRankEntry implements GameDatabaseObject {
         this.name = player.getName();
         this.level = player.getLevel();
         this.headIcon = player.getHeadIcon();
+        this.avatarFrame = player.getAvatarFrame();
         this.titlePrefix = player.getTitlePrefix();
         this.titleSuffix = player.getTitleSuffix();
         this.honor = player.getHonor();
+
+        if (this.honor == null) {
+            this.honor = new int[0];
+        }
+
         this.honorAff = new int[this.honor.length];
         
         for (int i = 0; i < this.honor.length; i++) {
@@ -89,10 +96,11 @@ public class JointDrillRankEntry implements GameDatabaseObject {
         // Update player data
         this.update(player);
         
-        // Reset score entry if activity id doesn't match
+        // Move to the new season when this entry belongs to an older one
         if (this.activityId != activityId) {
-            this.activityId = activityId;
-            this.reset();
+            this.resetForSeason(activityId);
+        } else {
+            this.getTeams().clear();
         }
         
         // Add teams
@@ -103,6 +111,14 @@ public class JointDrillRankEntry implements GameDatabaseObject {
         
         // Calculate score
         this.score = score;
+    }
+
+    /**
+     * Move the entry to a season, dropping the score, teams and payouts of the old one.
+     */
+    public void resetForSeason(int activityId) {
+        this.activityId = activityId;
+        this.reset();
     }
     
     private void reset() {
@@ -119,13 +135,16 @@ public class JointDrillRankEntry implements GameDatabaseObject {
                 .setNickName(this.getName())
                 .setWorldClass(this.getLevel())
                 .setHeadIcon(this.getHeadIcon())
+                .setAvatarFrame(this.getAvatarFrame())
                 .setScore(this.getScore())
                 .setTitlePrefix(this.getTitlePrefix())
                 .setTitleSuffix(this.getTitleSuffix())
                 .setRank(this.getRank());
         
-        for (int i = 0; i < this.getHonor().length; i++) {
-            int honorId = this.getHonor()[i];
+        var honors = this.getHonor() != null ? this.getHonor() : new int[0];
+
+        for (int i = 0; i < honors.length; i++) {
+            int honorId = honors[i];
             int affinityLevel = 0;
             
             if (this.getHonorAff() != null && i < this.getHonorAff().length) {
@@ -139,8 +158,10 @@ public class JointDrillRankEntry implements GameDatabaseObject {
             proto.addHonors(info);
         }
         
-        for (var team : this.getTeams()) {
-            proto.addTeams(team.toProto());
+        if (this.getTeams() != null) {
+            for (var team : this.getTeams()) {
+                proto.addTeams(team.toProto());
+            }
         }
         
         return proto;

@@ -280,7 +280,7 @@ public class SoldierGame {
         if (this.deployOptCaseId > 0 && reqId == this.deployOptCaseId && req.hasDeploySyncReq()) {
             return interactDeploySync(req);
         }
-        if (reqId == this.clientEventCaseId && req.hasClientEventReq()) {
+        if (reqId == this.clientEventCaseId && req.hasClientSyncReq()) {
             return interactClientEvent(req);
         }
         if (reqId != this.mainCaseId) {
@@ -347,8 +347,8 @@ public class SoldierGame {
             return deployRollbackResp(req.getId());
         }
         var change = new PlayerChangeInfo();
-        if (sync.hasMove()) {
-            var move = sync.getMove();
+        if (sync.hasChessMove()) {
+            var move = sync.getChessMove();
             var entry = findChessByUid(move.getUID());
             int targetSlot = move.getSlot();
             if (entry == null || targetSlot < 1 || targetSlot >= BENCH_SLOT_START + BENCH_SLOT_COUNT) {
@@ -369,10 +369,10 @@ public class SoldierGame {
             var transform = PublicSoldier.SoldierTransform.newInstance();
             if (existing != null && existing != entry) {
                 existing.slot = entry.slot;
-                transform.addUpdate(toChessProto(existing));
+                transform.addChessUpdate(toChessProto(existing));
             }
             entry.slot = targetSlot;
-            transform.addUpdate(toChessProto(entry));
+            transform.addChessUpdate(toChessProto(entry));
             addChessChange(change, transform);
         }
         this.deployOptCaseId = nextCaseId();
@@ -401,7 +401,7 @@ public class SoldierGame {
     }
 
     private SoldierInteractResp interactClientEvent(SoldierInteractReq req) {
-        var ev = req.getClientEventReq();
+        var ev = req.getClientSyncReq();
         if (!validClientData(ev.getClientData(), ev.getDataVersion())) {
             return null;
         }
@@ -466,7 +466,7 @@ public class SoldierGame {
             chessList().remove(entry);
 
             change.add(PublicSoldier.SoldierRes.newInstance().setTid(COIN_TID).setQty(value));
-            addChessChange(change, PublicSoldier.SoldierTransform.newInstance().addConsume(toChessProto(entry)));
+            addChessChange(change, PublicSoldier.SoldierTransform.newInstance().addChessConsume(toChessProto(entry)));
             shopResp.setRes(PublicSoldier.SoldierRes.newInstance().setTid(COIN_TID).setQty(value));
         } else if (shop.hasRefresh() && shop.getRefresh()) {
             int refreshCost = this.freeRefreshes > 0 ? 0 : SHOP_REFRESH_COST;
@@ -1039,7 +1039,7 @@ public class SoldierGame {
         }
         if (this.clientEventCaseId > 0) {
             rsp.addCases(PublicSoldier.SoldierCase.newInstance().setId(this.clientEventCaseId)
-                    .setClientEventCase(PublicSoldier.ClientEventCaseData.newInstance()));
+                    .setClientSyncCase(PublicSoldier.ClientSyncCaseData.newInstance()));
         }
     }
 
@@ -1624,7 +1624,7 @@ public class SoldierGame {
             entry.slot = existing.get(1).slot;
         }
         chessList().add(entry);
-        transforms.add(PublicSoldier.SoldierTransform.newInstance().addObtain(toChessProto(entry)));
+        transforms.add(PublicSoldier.SoldierTransform.newInstance().addChessObtain(toChessProto(entry)));
         mergeTriples(entry, transforms);
         return transforms;
     }
@@ -1658,9 +1658,9 @@ public class SoldierGame {
                     kept.star++;
 
                     var mergeTransform = PublicSoldier.SoldierTransform.newInstance()
-                            .addConsume(toChessProto(c1))
-                            .addConsume(toChessProto(c2))
-                            .addUpdate(toChessProto(kept));
+                            .addChessConsume(toChessProto(c1))
+                            .addChessConsume(toChessProto(c2))
+                            .addChessUpdate(toChessProto(kept));
                     transforms.add(mergeTransform);
                     merged = true;
                     break;
@@ -2008,7 +2008,7 @@ public class SoldierGame {
         }
         if (this.clientEventCaseId > 0) {
             info.addCases(PublicSoldier.SoldierCase.newInstance().setId(this.clientEventCaseId)
-                    .setClientEventCase(PublicSoldier.ClientEventCaseData.newInstance()));
+                    .setClientSyncCase(PublicSoldier.ClientSyncCaseData.newInstance()));
         }
 
         var bag = info.getMutableBag();

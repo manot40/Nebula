@@ -23,7 +23,9 @@ public enum ItemType {
     HuntPermit    (17),
     SoldierItem   (18),
     DormFurniture (19),
-    DormHonor     (20);
+    DormHonor     (20),
+    BattlePassExp (21),
+    AvatarFrame   (22);
 
     @Getter
     private final int value;
