@@ -11,6 +11,7 @@ public class DormRoleSkinDef extends BaseDef {
     private int TrId;
     private int TrQty;
     private int UnlockChar;
+    private int GroupId;
 
     @Override
     public int getId() {

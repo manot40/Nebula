@@ -69,6 +69,11 @@ public class MallLoginActivity extends GameActivity {
         this.save();
     }
     
+    public synchronized void activate() {
+        this.active = true;
+        this.save();
+    }
+
     // Rewards
     
     public synchronized PlayerChangeInfo claim() {

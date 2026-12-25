@@ -21,6 +21,7 @@ import emu.nebula.proto.ActivityStorySettleOuterClass.ActivityStorySettle;
 import emu.nebula.proto.PlayerData.PlayerInfo;
 import emu.nebula.proto.Public.ActivityStoryChapter;
 import emu.nebula.proto.Public.HandbookInfo;
+import emu.nebula.proto.Public.LastRead;
 import emu.nebula.proto.Public.Story;
 import emu.nebula.proto.Public.UseBuild;
 import emu.nebula.proto.StorySett.StorySettle;
@@ -48,6 +49,12 @@ public class StoryManager extends PlayerManager implements GameDatabaseObject {
     // Note: Story options are seperate from regular story ids to save database space, since most stories do not have options
     private Map<Integer, StoryOptionLog> options;
     private Map<Integer, ArchiveChapterData> archiveChapters;
+
+    // Last read story state
+    private int lastReadType;
+    private int lastReadStoryIdx;
+    private int lastReadChapterId;
+    private int lastReadSectionId;
     
     // Current story
     private transient int storyId;
@@ -260,6 +267,41 @@ public class StoryManager extends PlayerManager implements GameDatabaseObject {
         for (int id : this.getEvidences()) {
             story.addEvidences(id);
         }
+
+        if (this.lastReadType > 0 || this.lastReadStoryIdx > 0) {
+            var lastRead = proto.getMutableLastRead().setType(this.lastReadType);
+            if (this.lastReadStoryIdx > 0) {
+                lastRead.getMutableStory().setIdx(this.lastReadStoryIdx);
+            }
+            if (this.lastReadType == 1) {
+                lastRead.getMutableStorySet()
+                        .setChapterId(this.lastReadChapterId)
+                        .setSectionId(this.lastReadSectionId);
+            } else if (this.lastReadType == 2) {
+                lastRead.getMutableActivityStory()
+                        .setChapterId(this.lastReadChapterId)
+                        .setStoryId(this.lastReadSectionId);
+            }
+        }
+    }
+
+    public synchronized void updateLastRead(LastRead req) {
+        if (req == null) {
+            return;
+        }
+
+        this.lastReadType = req.getType();
+        if (req.hasStory()) {
+            this.lastReadStoryIdx = req.getStory().getIdx();
+        }
+        if (req.hasStorySet()) {
+            this.lastReadChapterId = req.getStorySet().getChapterId();
+            this.lastReadSectionId = req.getStorySet().getSectionId();
+        } else if (req.hasActivityStory()) {
+            this.lastReadChapterId = req.getActivityStory().getChapterId();
+            this.lastReadSectionId = req.getActivityStory().getStoryId();
+        }
+        this.save();
     }
     
     // Archived Event Stories

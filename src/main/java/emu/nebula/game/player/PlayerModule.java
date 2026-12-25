@@ -205,6 +205,30 @@ public class PlayerModule extends GameContextModule {
         return true;
     }
     
+    public synchronized List<Player> searchPlayersByName(String name, int excludeUid, int limit) {
+        if (name == null) {
+            return Collections.emptyList();
+        }
+
+        String trimmed = name.trim();
+        if (trimmed.isEmpty() || limit <= 0) {
+            return Collections.emptyList();
+        }
+
+        String escaped = trimmed.replaceAll("([\\\\.^$|?*+()\\[\\]{}])", "\\\\$1");
+        var filter = Filters.and(
+                Filters.regex("name", escaped, "i"),
+                Filters.ne("_id", excludeUid)
+        );
+
+        var results = new java.util.ArrayList<Player>();
+        for (Player p : Nebula.getGameDatabase().getDatastore().getCollection(Player.class).find(filter).limit(limit)) {
+            var cached = this.getCachedPlayerByUid(p.getUid());
+            results.add(cached != null ? cached : p);
+        }
+        return results;
+    }
+
     /**
      * Returns a list of recent players that have logged on
      * @param player Player that requested this

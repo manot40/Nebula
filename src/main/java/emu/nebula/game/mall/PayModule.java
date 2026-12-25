@@ -4,6 +4,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 import emu.nebula.Nebula;
+import emu.nebula.data.resources.MallActivityDef;
 import emu.nebula.data.resources.MallPackageDef;
 import emu.nebula.data.resources.MallGemDef;
 import emu.nebula.data.resources.MallMonthlyCardDef;
@@ -11,6 +12,7 @@ import emu.nebula.data.resources.BattlePassDef;
 import emu.nebula.data.resources.DropPkgDef;
 import emu.nebula.game.GameContext;
 import emu.nebula.game.GameContextModule;
+import emu.nebula.game.activity.type.MallLoginActivity;
 import emu.nebula.game.inventory.ItemParamMap;
 import emu.nebula.game.player.PlayerChangeInfo;
 import emu.nebula.net.GameSession;
@@ -125,6 +127,30 @@ public class PayModule extends GameContextModule {
             }
 
             return MallOrderCollectResult.of(change.toProto());
+        });
+    }
+
+    /**
+     * Activity mall products (e.g. MallLogin check-in packs) activate on order collect.
+     */
+    public OrderInfo createActivityOrder(GameSession session, MallActivityDef data) {
+        if (data == null) {
+            return null;
+        }
+
+        var activity = session.getPlayer().getActivityManager().getActivity(MallLoginActivity.class, data.getActivityId());
+        if (activity == null || activity.isActive()) {
+            return null;
+        }
+
+        return this.createOrder(session, "activity", data.getIdString(), collectSession -> {
+            var target = collectSession.getPlayer().getActivityManager().getActivity(MallLoginActivity.class, data.getActivityId());
+            if (target == null || target.isActive()) {
+                return MallOrderCollectResult.empty();
+            }
+
+            target.activate();
+            return MallOrderCollectResult.empty();
         });
     }
 

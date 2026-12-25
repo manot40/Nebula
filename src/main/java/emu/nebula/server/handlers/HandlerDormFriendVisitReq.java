@@ -7,6 +7,7 @@ import emu.nebula.net.NetMsgId;
 import emu.nebula.proto.DormFriendVisit.DormFriendVisitReq;
 import emu.nebula.proto.DormFriendVisit.DormFriendVisitResp;
 import emu.nebula.proto.PublicDorm.DormFriendInfo;
+import emu.nebula.proto.PublicDorm.DormRoleSkin;
 
 @HandlerId(NetMsgId.dorm_friend_visit_req)
 public class HandlerDormFriendVisitReq extends NetHandler {
@@ -58,6 +59,20 @@ public class HandlerDormFriendVisitReq extends NetHandler {
         }
 
         rsp.setDormInfo(dormInfo);
+
+        if (dorm.getDefaultRoomId() > 0) {
+            rsp.setDefaultRoomId(dorm.getDefaultRoomId());
+        }
+
+        if (dorm.getRoleSkins() != null) {
+            for (var entry : dorm.getRoleSkins().int2IntEntrySet()) {
+                rsp.addRoleSkinList(
+                        DormRoleSkin.newInstance()
+                                .setRoleId(entry.getIntKey())
+                                .setSkinId(entry.getIntValue())
+                );
+            }
+        }
 
         // Record the visit on the friend's dorm
         dorm.recordVisit(session.getPlayer().getUid());

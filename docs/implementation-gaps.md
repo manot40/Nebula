@@ -32,10 +32,7 @@ All active `2.3.0.158` requests (`talent_group_unlock` 9313, `char_affinity_ques
 
 ### Dorm
 
-| System | Missing requests | Related tables |
-| :--- | :--- | :--- |
-| Furniture | `dorm_get_furniture_num` (9574), `dorm_furniture_build_dec` (9577) | — |
-| Rooms and skins | `dorm_role_skin_wear` (9580), `dorm_set_default_room` (9583) | `DormRoleSkin` (loaded, never read) |
+All `2.3.0.158` requests (`dorm_get_furniture_num` 9574, `dorm_furniture_build_dec` 9577, `dorm_role_skin_wear` 9580, `dorm_set_default_room` 9583, and `dorm_learn` 9571 persistence) are implemented.
 
 ### Combat modes
 
@@ -50,11 +47,7 @@ All active `2.3.0.158` requests (`talent_group_unlock` 9313, `char_affinity_ques
 
 ### Shop, account and social
 
-| System | Missing requests | Related tables |
-| :--- | :--- | :--- |
-| Mall | `mall_activity_order` (5134), `mall_custom_package_list` (5137), `mall_custom_package_order` (5140) | `MallActivity`; both `MallCustomPackage*` tables are empty |
-| Friends | `friend_name_search` (1207) | — |
-| Account | `player_destroy` (1018), `player_survey` (1042), `player_exit` (1045), `player_last_read_update` (8325), `redeem_code` (9901) | — |
+All active `2.3.0.158` requests (`mall_activity_order` 5134, `mall_custom_package_list` 5137, `friend_name_search` 1207, `player_last_read_update` 8325, `player_survey` 1042 returning `ErrSurveyNotFound`, and `redeem_code` 9901 returning `ErrRedeemCodeInvalid`) are implemented. Remaining opcodes: `mall_custom_package_order` (5140) has empty `MallCustomPackage*` tables and no active UI caller in `2.3.0.158`, `player_exit` (1045) has no sender/caller in `2.3.0.158`, and `player_destroy` (1018) is an official Yostar SDK webview deletion endpoint (N/A on private server).
 
 ---
 
@@ -110,7 +103,7 @@ Adding an activity takes three steps: a `GameActivity` type, a case in `Activity
 | Character skills | Upgrades don't check the required character advance level. | `GameCharacter.upgradeSkill()` |
 | Formations | Ownership of characters and discs isn't validated. | `game/formation/FormationManager.java` |
 | Profile | Friends see showcase characters at level 1 with the default skin. Duplicate characters and honors, and prefix/suffix title types, aren't checked. | `game/player/Player.java` |
-| Dorm | `dorm_learn` is acknowledged without saving anything. | `HandlerDormLearnReq.java` |
+| Redeem codes | No server-side redeem code catalog exists yet; `redeem_code` always returns `ErrRedeemCodeInvalid`. | `HandlerRedeemCodeReq.java` |
 
 ---
 

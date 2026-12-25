@@ -9,6 +9,8 @@ import lombok.Getter;
 public class DormFurnitureDef extends BaseDef {
     private int Id;
     private int CollectionValue;
+    private int BuildPrice;
+    private int DisPrice;
 
     @Override
     public int getId() {

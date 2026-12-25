@@ -26,11 +26,16 @@ import emu.nebula.game.quest.QuestType;
 import emu.nebula.net.NetMsgId;
 import emu.nebula.proto.DormInfo.DormInfoListResp;
 import emu.nebula.proto.Public;
+import emu.nebula.proto.Public.DormItem;
+import emu.nebula.proto.Public.ItemTpl;
+import emu.nebula.proto.Public.NewbieInfo;
 import emu.nebula.proto.PublicDorm.AchievementComplete;
 import emu.nebula.proto.PublicDorm.AchievementInfo;
 import emu.nebula.proto.PublicDorm.DormAffinityGiftInfo;
+import emu.nebula.proto.PublicDorm.DormFurnitureBuildDecInfo;
 import emu.nebula.proto.PublicDorm.DormHot;
 import emu.nebula.proto.PublicDorm.DormInfoData;
+import emu.nebula.proto.PublicDorm.DormRoleSkin;
 import emu.nebula.proto.PublicDorm.DormRoomUnlock;
 import emu.nebula.proto.PublicDorm.RoleInteraction;
 import emu.nebula.util.Utils;
@@ -51,6 +56,9 @@ public class DormManager extends PlayerManager implements GameDatabaseObject {
     // Dorm details
     private String dormName;
     private long dormNameRestTime;
+    private int defaultRoomId;
+    private Int2IntMap roleSkins;
+    private Int2IntMap newbieInfo;
     
     // Furniture collection
     private Int2IntMap furnitureCollection;
@@ -95,6 +103,8 @@ public class DormManager extends PlayerManager implements GameDatabaseObject {
 
         this.uid = player.getUid();
         this.dormName = "";
+        this.roleSkins = new Int2IntOpenHashMap();
+        this.newbieInfo = new Int2IntOpenHashMap();
         this.furnitureCollection = new Int2IntOpenHashMap();
         this.presets = new HashMap<>();
         this.rooms = new HashMap<>();
@@ -239,6 +249,168 @@ public class DormManager extends PlayerManager implements GameDatabaseObject {
         return this.furnitureCollection.get(id);
     }
     
+    /**
+     * Removes furniture from the collection.
+     */
+    public synchronized boolean removeFurniture(int id, int amount) {
+        if (amount <= 0 || this.furnitureCollection == null) {
+            return false;
+        }
+
+        int oldCount = this.furnitureCollection.get(id);
+        if (oldCount < amount) {
+            return false;
+        }
+
+        int remaining = oldCount - amount;
+        if (remaining > 0) {
+            this.furnitureCollection.put(id, remaining);
+        } else {
+            this.furnitureCollection.remove(id);
+        }
+
+        this.queueSave = true;
+        return true;
+    }
+
+    public synchronized PlayerChangeInfo buildOrDecomposeFurniture(DormFurnitureBuildDecInfo req) {
+        if (req == null || req.getItemInfo().length() == 0) {
+            return null;
+        }
+
+        int opType = req.getOperationType();
+        if (opType != 0 && opType != 1) {
+            return null;
+        }
+
+        var totals = new Int2IntOpenHashMap();
+        long totalQty = 0;
+
+        for (ItemTpl item : req.getItemInfo()) {
+            int tid = item.getTid();
+            int qty = item.getQty();
+            if (tid <= 0 || qty <= 0) {
+                return null;
+            }
+
+            long merged = (long) totals.get(tid) + qty;
+            if (merged > Integer.MAX_VALUE) {
+                return null;
+            }
+            totals.put(tid, (int) merged);
+            totalQty += qty;
+        }
+
+        var inventory = this.getPlayer().getInventory();
+        var change = new PlayerChangeInfo();
+
+        if (opType == 0) {
+            // Build: validate defs, DormFurnitureHaveLimit (99), and coin balance before mutating
+            long totalCost = 0;
+            for (var entry : totals.int2IntEntrySet()) {
+                int tid = entry.getIntKey();
+                int qty = entry.getIntValue();
+                var def = GameData.getDormFurnitureDataTable().get(tid);
+                if (def == null || def.getBuildPrice() <= 0) {
+                    return null;
+                }
+                if ((long) this.getFurnitureCount(tid) + qty > 99) {
+                    return null;
+                }
+                totalCost += (long) def.getBuildPrice() * qty;
+            }
+
+            if (totalCost <= 0 || totalCost > Integer.MAX_VALUE
+                    || !inventory.hasItem(GameConstants.DORM_FURNITURE_COIN_ID, (int) totalCost)) {
+                return null;
+            }
+
+            inventory.removeItem(GameConstants.DORM_FURNITURE_COIN_ID, (int) totalCost, change);
+            for (var entry : totals.int2IntEntrySet()) {
+                inventory.addItem(entry.getIntKey(), entry.getIntValue(), change);
+            }
+
+            this.getPlayer().trigger(QuestCondition.DormFurnitureCraft, (int) Math.min(totalQty, Integer.MAX_VALUE));
+            return change;
+        }
+
+        // Decompose: validate defs and owned counts before mutating
+        long totalRefund = 0;
+        for (var entry : totals.int2IntEntrySet()) {
+            int tid = entry.getIntKey();
+            int qty = entry.getIntValue();
+            var def = GameData.getDormFurnitureDataTable().get(tid);
+            if (def == null || def.getDisPrice() <= 0 || this.getFurnitureCount(tid) < qty) {
+                return null;
+            }
+            totalRefund += (long) def.getDisPrice() * qty;
+        }
+
+        if (totalRefund > Integer.MAX_VALUE) {
+            return null;
+        }
+
+        for (var entry : totals.int2IntEntrySet()) {
+            int tid = entry.getIntKey();
+            int qty = entry.getIntValue();
+            this.removeFurniture(tid, qty);
+            // Client PlayerDormData:CacheFurnitureChange applies signed Qty directly
+            change.add(DormItem.newInstance().setTid(tid).setQty(-qty));
+        }
+
+        if (totalRefund > 0) {
+            inventory.addItem(GameConstants.DORM_FURNITURE_COIN_ID, (int) totalRefund, change);
+        }
+
+        this.getPlayer().trigger(QuestCondition.DormFurnitureDecompose, (int) Math.min(totalQty, Integer.MAX_VALUE));
+        return change;
+    }
+
+    public synchronized boolean setRoleSkin(int roleId, int skinId) {
+        var def = GameData.getDormRoleSkinDataTable().get(skinId);
+        if (def == null || def.getUnlockChar() != roleId) {
+            return false;
+        }
+
+        // shortcut: validates DormRoleSkin def and UnlockChar match without enforcing separate skin ownership; tighten if boss/char skin unlock validation is needed
+        if (this.roleSkins == null) {
+            this.roleSkins = new Int2IntOpenHashMap();
+        }
+
+        this.roleSkins.put(roleId, skinId);
+
+        // Mirror boss skins between female (9100) and male (9101) variants as in PlayerDormData:SetCharSkin
+        if (def.getGroupId() > 0) {
+            if (roleId == 9100) {
+                this.roleSkins.put(9101, 9101 * 100 + def.getGroupId());
+            } else if (roleId == 9101) {
+                this.roleSkins.put(9100, 9100 * 100 + def.getGroupId());
+            }
+        }
+
+        this.queueSave = true;
+        return true;
+    }
+
+    public synchronized boolean setDefaultRoomId(int roomId) {
+        if (!this.isRoomUnlocked(roomId)) {
+            return false;
+        }
+
+        this.defaultRoomId = roomId;
+        this.queueSave = true;
+        return true;
+    }
+
+    public synchronized void setNewbieInfo(int groupId, int stepId) {
+        if (this.newbieInfo == null) {
+            this.newbieInfo = new Int2IntOpenHashMap();
+        }
+
+        this.newbieInfo.put(groupId, stepId);
+        this.queueSave = true;
+    }
+
     /**
      * Returns true if the player owns at least one of the given furniture
      */
@@ -1355,6 +1527,20 @@ public class DormManager extends PlayerManager implements GameDatabaseObject {
             );
         }
 
+        if (this.defaultRoomId > 0) {
+            info.setDefaultRoomId(this.defaultRoomId);
+        }
+
+        if (this.roleSkins != null) {
+            for (var entry : this.roleSkins.int2IntEntrySet()) {
+                info.addRoleSkinList(
+                        DormRoleSkin.newInstance()
+                                .setRoleId(entry.getIntKey())
+                                .setSkinId(entry.getIntValue())
+                );
+            }
+        }
+
         proto.setDormInfo(info);
 
         for (int layoutId : this.receivedLayoutRewardIds) {
@@ -1377,16 +1563,37 @@ public class DormManager extends PlayerManager implements GameDatabaseObject {
     }
 
     public DormHot getDormHotProto() {
-        return DormHot.newInstance()
-            .setCollectionValue(this.getCollectionValue());
+        var proto = DormHot.newInstance()
+                .setCollectionValue(this.getCollectionValue());
+
+        if (this.newbieInfo != null) {
+            for (var entry : this.newbieInfo.int2IntEntrySet()) {
+                proto.addNewbies(
+                        NewbieInfo.newInstance()
+                                .setGroupId(entry.getIntKey())
+                                .setStepId(entry.getIntValue())
+                );
+            }
+        }
+
+        return proto;
     }
     
     // Database
     
     @Override
     public void onLoad() {
+        boolean save = false;
+        if (this.roleSkins == null) {
+            this.roleSkins = new Int2IntOpenHashMap();
+            save = true;
+        }
+        if (this.newbieInfo == null) {
+            this.newbieInfo = new Int2IntOpenHashMap();
+            save = true;
+        }
         // Add any missing dorm quests
-        if (this.initQuests()) {
+        if (this.initQuests() || save) {
             this.save();
         }
     }
