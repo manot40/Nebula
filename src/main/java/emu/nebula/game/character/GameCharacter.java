@@ -16,10 +16,12 @@ import dev.morphia.annotations.PreLoad;
 import emu.nebula.GameConstants;
 import emu.nebula.Nebula;
 import emu.nebula.data.GameData;
+import emu.nebula.data.resources.AffinityQuestDef;
 import emu.nebula.data.resources.CharItemExpDef;
 import emu.nebula.data.resources.CharRaritySequenceDef;
 import emu.nebula.data.resources.CharacterArchiveDef;
 import emu.nebula.data.resources.CharacterDef;
+import emu.nebula.data.resources.DatingCharacterEventDef;
 import emu.nebula.data.resources.TalentGroupDef;
 import emu.nebula.database.GameDatabaseObject;
 import emu.nebula.game.achievement.AchievementCondition;
@@ -35,6 +37,8 @@ import emu.nebula.proto.Public.Char;
 import emu.nebula.proto.Public.CharGemPreset;
 import emu.nebula.proto.Public.CharGemSlot;
 import emu.nebula.proto.Public.Honor;
+import emu.nebula.proto.Public.Quest;
+import emu.nebula.proto.Public.QuestProgress;
 import emu.nebula.proto.Public.UI32;
 import emu.nebula.proto.PublicStarTower.StarTowerChar;
 import emu.nebula.proto.PublicStarTower.StarTowerCharGem;
@@ -91,6 +95,13 @@ public class GameCharacter implements GameDatabaseObject {
     
     // Phone/Heartlink
     private CharacterContact contact;
+
+    // Dating events & affinity quest tracking
+    private IntSet datingEventIds;
+    private IntSet datingEventRewardIds;
+    private IntSet claimedAffinityQuests;
+    private int datingCount;
+    private int towerCount;
     
     @Deprecated // Morphia only!
     public GameCharacter() {
@@ -484,10 +495,12 @@ public class GameCharacter implements GameDatabaseObject {
     }
     
     public PlayerChangeInfo unlockTalent(TalentGroupDef talentGroup) {
-        // Get talent item
+        // Get talent item and per-node fragment cost from CharGrade
+        var gradeDef = GameData.getCharGradeDataTable().get(this.getData().getGrade());
+        int costPerNode = (gradeDef != null && gradeDef.getFragmentsQty() > 0) ? gradeDef.getFragmentsQty() : 6;
         int talentItemId = this.getData().getFragmentsId();
         int talentItemCount = this.getPlayer().getInventory().getItemCount(talentItemId);
-        int unlockCount = (int) Math.floor(talentItemCount / 6); // Max unlock count
+        int unlockCount = talentItemCount / costPerNode; // Max unlock count
         
         // Sanity check
         if (unlockCount <= 0) {
@@ -530,7 +543,7 @@ public class GameCharacter implements GameDatabaseObject {
         }
         
         // Remove items
-        var changes = getPlayer().getInventory().removeItem(talentItemId, amount * 6);
+        var changes = getPlayer().getInventory().removeItem(talentItemId, amount * costPerNode);
         changes.setExtraData(nodes);
         
         // Save to database
@@ -711,6 +724,159 @@ public class GameCharacter implements GameDatabaseObject {
         
         // Add items
         return this.getPlayer().getInventory().addItem(archive.getArchReward(), archive.getArchRewardQuantity());
+    }
+
+    // Dating events
+
+    public boolean addDatingEvent(int eventId) {
+        if (this.datingEventIds == null) {
+            this.datingEventIds = new IntOpenHashSet();
+        }
+        return this.datingEventIds.add(eventId);
+    }
+
+    public boolean hasDatingEvent(int eventId) {
+        return this.datingEventIds != null && this.datingEventIds.contains(eventId);
+    }
+
+    public boolean hasClaimedDatingEventReward(int eventId) {
+        return this.datingEventRewardIds != null && this.datingEventRewardIds.contains(eventId);
+    }
+
+    public PlayerChangeInfo claimDatingEventReward(DatingCharacterEventDef eventDef) {
+        if (eventDef == null || !eventDef.isLimitedLandmark() || eventDef.getCharId() != this.charId) {
+            return null;
+        }
+        if (!this.hasDatingEvent(eventDef.getId()) || this.hasClaimedDatingEventReward(eventDef.getId())) {
+            return null;
+        }
+        int[] reward = eventDef.getReward();
+        if (reward == null || reward.length < 2 || reward[0] <= 0 || reward[1] <= 0) {
+            return null;
+        }
+
+        if (this.datingEventRewardIds == null) {
+            this.datingEventRewardIds = new IntOpenHashSet();
+        }
+        this.datingEventRewardIds.add(eventDef.getId());
+        this.save();
+
+        return this.getPlayer().getInventory().addItem(reward[0], reward[1]);
+    }
+
+    // Affinity quests
+
+    public void incrementDatingCount() {
+        this.datingCount++;
+        this.save();
+    }
+
+    public void incrementTowerCount() {
+        this.towerCount++;
+        this.save();
+    }
+
+    public int[] getAffinityQuestProgress(AffinityQuestDef def) {
+        int[] params = def.getParams();
+        int cur = 0;
+        int max = 1;
+
+        switch (def.getCompleteCond()) {
+            case 9 -> { // CharacterSkillWithSpecificUpTotal: [charId, target]
+                max = params.length >= 2 ? params[1] : 1;
+                for (int i = 0; i < Math.min(4, this.skills.length); i++) {
+                    cur += Math.max(0, this.skills[i] - 1);
+                }
+            }
+            case 13 -> { // CharacterWithSpecificAdvance: [charId, target]
+                max = params.length >= 2 ? params[1] : 1;
+                cur = this.advance;
+            }
+            case 73 -> { // CharactersWithSpecificDatingCount: [target, charId] (reversed!)
+                max = params.length >= 1 ? params[0] : 1;
+                cur = this.datingCount;
+            }
+            case 78 -> { // CharacterParticipateTowerNumber: [charId, target]
+                // shortcut: counts completed Star Tower victories only (not sweeps or aborted runs)
+                max = params.length >= 2 ? params[1] : 1;
+                cur = this.towerCount;
+            }
+            case 79 -> { // CharacterAllSkillReachSpecificLevel: [charId, target]
+                max = params.length >= 2 ? params[1] : 1;
+                cur = Integer.MAX_VALUE;
+                for (int i = 0; i < Math.min(4, this.skills.length); i++) {
+                    cur = Math.min(cur, this.skills[i]);
+                }
+                if (cur == Integer.MAX_VALUE) {
+                    cur = 0;
+                }
+            }
+            case 525 -> { // TowerBookSpecificCharWithPotentialTotal: [charId, target]
+                max = params.length >= 2 ? params[1] : 1;
+                cur = this.getTotalSeenPotentials();
+            }
+            case 526 -> { // TowerBuildSpecificCharSpecificScoreWithTotal: [charId, targetCount, minScore]
+                max = params.length >= 2 ? params[1] : 1;
+                int minScore = params.length >= 3 ? params[2] : 0;
+                for (var build : this.getPlayer().getStarTowerManager().getBuilds().values()) {
+                    if (build.getScore() < minScore || build.getCharIds() == null) {
+                        continue;
+                    }
+                    for (int id : build.getCharIds()) {
+                        if (id == this.charId) {
+                            cur++;
+                            break;
+                        }
+                    }
+                }
+            }
+            default -> {
+                // Unknown affinity quest condition
+            }
+        }
+
+        max = Math.max(max, 1);
+        cur = Math.min(Math.max(cur, 0), max);
+        return new int[] { cur, max };
+    }
+
+    public PlayerChangeInfo receiveAffinityQuestReward(int questId) {
+        var defs = this.getData().getAffinityQuests();
+        if (defs == null || defs.isEmpty()) {
+            return null;
+        }
+
+        int totalExp = 0;
+        var claimed = new IntArrayList();
+        for (var def : defs) {
+            if (questId > 0 && def.getId() != questId) {
+                continue;
+            }
+            if (this.claimedAffinityQuests != null && this.claimedAffinityQuests.contains(def.getId())) {
+                continue;
+            }
+            int[] progress = this.getAffinityQuestProgress(def);
+            if (progress[0] < progress[1]) {
+                continue;
+            }
+            totalExp += def.getAffinityExp();
+            claimed.add(def.getId());
+        }
+
+        if (claimed.isEmpty()) {
+            return null;
+        }
+
+        if (this.claimedAffinityQuests == null) {
+            this.claimedAffinityQuests = new IntOpenHashSet();
+        }
+        for (int i = 0; i < claimed.size(); i++) {
+            this.claimedAffinityQuests.add(claimed.getInt(i));
+        }
+
+        var change = new PlayerChangeInfo();
+        this.addAffinityExp(totalExp, change);
+        return change.setSuccess(true);
     }
     
     // Gems
@@ -1251,7 +1417,34 @@ public class GameCharacter implements GameDatabaseObject {
         }
         
         // Affinity quests
-        proto.getMutableAffinityQuests();
+        var affinityQuests = proto.getMutableAffinityQuests();
+        if (this.getData().getAffinityQuests() != null) {
+            for (var def : this.getData().getAffinityQuests()) {
+                int[] progress = this.getAffinityQuestProgress(def);
+                int status;
+                if (this.claimedAffinityQuests != null && this.claimedAffinityQuests.contains(def.getId())) {
+                    status = 2;
+                } else if (progress[0] >= progress[1]) {
+                    status = 1;
+                } else {
+                    status = 0;
+                }
+                affinityQuests.addList(Quest.newInstance()
+                        .setId(def.getId())
+                        .setStatus(status)
+                        .addProgress(QuestProgress.newInstance()
+                                .setCur(progress[0])
+                                .setMax(progress[1])));
+            }
+        }
+        
+        // Encode dating events
+        if (this.datingEventIds != null) {
+            this.datingEventIds.forEach(proto::addDatingEventIds);
+        }
+        if (this.datingEventRewardIds != null) {
+            this.datingEventRewardIds.forEach(proto::addDatingEventRewardIds);
+        }
         
         // Encode plots
         if (this.getPlots() != null) {

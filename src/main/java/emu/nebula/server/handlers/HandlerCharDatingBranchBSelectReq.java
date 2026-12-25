@@ -23,12 +23,24 @@ public class HandlerCharDatingBranchBSelectReq extends NetHandler {
         }
         
         // Select branch B
+        // shortcut: dating branch A/B selection still uses simplified option matching without full DatingBranch script tree; see Section 4 Dating partial
         game.selectDatingBranchB(req.getOptionId());
+        
+        int charEventId;
+        var limited = game.getLandmark().getLimitedEvent(game.getCharacter().getCharId(), req.getOptionId());
+        if (limited != null) {
+            charEventId = limited.getId();
+            if (game.getCharacter().addDatingEvent(charEventId)) {
+                game.getCharacter().save();
+            }
+        } else {
+            charEventId = game.getLandmark().getRandomCharacterEventId();
+        }
         
         // Build response
         var rsp = CharDatingBranchBSelectResp.newInstance()
                 .setAfterBranchId(game.getLandmark().getRandomAfterBranchId())
-                .setCharacterEventId(game.getLandmark().getRandomCharacterEventId());
+                .setCharacterEventId(charEventId);
         
         // Encode and send
         return session.encodeMsg(NetMsgId.char_dating_branch_b_select_succeed_ack, rsp);

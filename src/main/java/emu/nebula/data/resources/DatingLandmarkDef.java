@@ -7,6 +7,8 @@ import emu.nebula.data.BaseDef;
 import emu.nebula.data.ResourceType;
 import emu.nebula.game.dating.DatingEvent;
 import emu.nebula.util.Utils;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import lombok.Getter;
@@ -19,6 +21,7 @@ public class DatingLandmarkDef extends BaseDef {
     private transient List<DatingEvent> afterBranches;
     private transient Object2ObjectMap<String, List<DatingEvent>> characterEvents;
     private transient Object2ObjectMap<String, List<DatingEvent>> landmarkEvents;
+    private transient Int2ObjectMap<List<DatingCharacterEventDef>> limitedEventsByChar;
     
     @Override
     public int getId() {
@@ -52,10 +55,26 @@ public class DatingLandmarkDef extends BaseDef {
         return event.getId();
     }
 
+    public DatingCharacterEventDef getLimitedEvent(int charId, int branchTag) {
+        var list = this.limitedEventsByChar.get(charId);
+        if (list == null || list.isEmpty()) {
+            return null;
+        }
+        if (branchTag > 0) {
+            for (var event : list) {
+                if (event.getBranchTag() == branchTag) {
+                    return event;
+                }
+            }
+        }
+        return list.get(0);
+    }
+
     @Override
     public void onLoad() {
         this.afterBranches = new ArrayList<>();
         this.characterEvents = new Object2ObjectOpenHashMap<>();
         this.landmarkEvents = new Object2ObjectOpenHashMap<>();
+        this.limitedEventsByChar = new Int2ObjectOpenHashMap<>();
     }
 }

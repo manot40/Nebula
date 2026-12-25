@@ -16,6 +16,9 @@ public class HandlerPhoneContactsInfoReq extends NetHandler {
         
         for (var character : session.getPlayer().getCharacters().getCharacterCollection()) {
             rsp.addList(character.getContact().toProto());
+            if (character.getContact().isDatingTop()) {
+                rsp.addTopDatingCharIds(character.getCharId());
+            }
         }
         
         // Encode and send

@@ -28,13 +28,7 @@ All initial quick-win items (energy purchase pricing/count/insufficient currency
 
 ### Characters
 
-| System | Missing requests | Related tables |
-| :--- | :--- | :--- |
-| Talents | `talent_unlock` (9301), `talent_reset` (9304), `talent_node_reset` (9307), `talent_background_set` (9310) | `Talent`, `TalentGroup` (already loaded) |
-| Advance rewards | `char_advance_reward_receive` (2313) | `CharacterAdvance` |
-| Affinity quests | `char_affinity_quest_reward_receive` (2322) | `AffinityQuest` |
-| Recruitment | `char_recruitment` (2325) | `Character` |
-| Dating | `char_dating_event_reward_receive` (2407), `phone_set_dating_top` (9213) | `DatingLandmarkEvent`, `DatingCharacterEvent` |
+All active `2.3.0.158` requests (`talent_group_unlock` 9313, `char_affinity_quest_reward_receive` 2322, `char_dating_event_reward_receive` 2407, `phone_set_dating_top` 9213) are implemented. The remaining legacy opcodes (`talent_unlock` 9301, `talent_reset` 9304, `talent_node_reset` 9307, `talent_background_set` 9310, `char_advance_reward_receive` 2313, `char_recruitment` 2325) have no active UI callers or reward data in client `2.3.0.158` (`CharacterAdvance.json` has zero `AwardTid`/`AwardQty` fields).
 
 ### Dorm
 
@@ -109,7 +103,7 @@ Adding an activity takes three steps: a `GameActivity` type, a case in `Activity
 
 | System | Gap | Location |
 | :--- | :--- | :--- |
-| Dating | Branch choices are always `1, 2` and selections have no effect. Landmark and character event tables are loaded but unused. | `game/dating/DatingGame.java` |
+| Dating | Branch choices are always `1, 2` and selections don't follow the full `DatingBranch` script tree. Limited character events unlock on Branch B and reward claims (`2407`) work. | `game/dating/DatingGame.java`, `HandlerCharDatingBranchBSelectReq.java` |
 | Trace Hunt | Other players' hunts can't be settled, recommendations are always empty, progress is fixed at 3500 per hunt, and stars are clamped but not verified. | `game/tracehunt/TraceHuntManager.java`, `HandlerTraceHuntRecommendReq.java` |
 | Star Tower events | Spending sub notes always fails, so option `10302` can't complete. Option `10401` is unimplemented. | `game/tower/cases/StarTowerNpcEventCase.java` |
 | Star Tower builds | Potential counts aren't limited (the code comment gives main 8, support 7, core 2). | `game/tower/StarTowerManager.java` |
@@ -138,7 +132,7 @@ The client tables lack these values, so they live in `src/main/resources/defs/`.
 Verify each gap offline across three layers before closing its entry:
 
 1. **Client Lua + Proto contract** — Use `ClientExtract.java` (`lua-find` / `lua-extract`) from [`nebula-client-extraction`](../.agents/skills/nebula-client-extraction/SKILL.md) and `.agents/skills/nebula-packet-re/scripts/inspect_proto.py` to confirm whether the client sends the opcode, exact request/response fields, error codes, notifies, and JSON table quirks before implementing.
-2. **Automated packet & persistence tests** — Run JUnit 5 tests organized by system/package under `src/test/java/emu/nebula/game/<system>/` (e.g. `EnergyBuyTest`, `PlayerLearnTest`, `GuideMissionTest`), powered by `PacketTestHarness` (in-memory MongoDB + real `AgentZoneHandler` dispatch + `./resources/bin`). Cover happy paths, error/edge cases, `ChangeInfo`/notifies, and relog persistence (`client.relog()`). Tests skip cleanly if `./resources/bin` is not populated.
+2. **Automated packet & persistence tests (test-first / TDD)** — After step 1, write the minimal failing JUnit 5 test(s) first under `src/test/java/emu/nebula/game/<system>/` (e.g. `EnergyBuyTest`, `PlayerLearnTest`, `GuideMissionTest`), powered by `PacketTestHarness` (in-memory MongoDB + real `AgentZoneHandler` dispatch + `./resources/bin`). Run `./gradlew test` to confirm each test fails for the expected missing behavior (**red**), then write the minimal production code until the full `./gradlew test` suite passes (**green**). Cover happy paths, error/edge cases, `ChangeInfo`/notifies, and relog persistence (`client.relog()`). Tests skip cleanly if `./resources/bin` is not populated.
    ```bash
    # Use JDK 21 if a newer JDK is on PATH
    ./gradlew test
@@ -177,3 +171,5 @@ Do **not** silently treat inferred server behavior as full parity. Whenever an i
 1. Mark the code with `// shortcut: <what is assumed or omitted>, <when to replace it>`.
 2. List every assumption explicitly in the PR description / final reply (separating client-proven facts from inferred rules).
 3. If the assumption leaves observable gameplay behavior incomplete, keep or add a **Partial** entry in Section 4 (or in a `docs/gameplay/` state doc) instead of declaring it fully closed.
+
+**QoL relaxations:** If an existing implementation intentionally relaxes an official-server limit for private-server QoL (e.g., uncapped gift sending), leave it as-is — no need to enforce strict parity against that limit.

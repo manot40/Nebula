@@ -41,6 +41,7 @@ public class CharacterDef extends BaseDef {
     private transient HonorDef honor;
     private transient ElementType elementType;
     private transient List<ChatDef> chats;
+    private transient List<AffinityQuestDef> affinityQuests;
     private transient Int2ObjectMap<StarTowerBookPotentialRewardDef> potentialBookRewards;
     
     @Override
@@ -73,6 +74,7 @@ public class CharacterDef extends BaseDef {
     public void onLoad() {
         this.elementType = ElementType.getByValue(this.EET);
         this.chats = new ObjectArrayList<>();
+        this.affinityQuests = new ObjectArrayList<>();
         this.potentialBookRewards = new Int2ObjectLinkedOpenHashMap<>();
     }
 }

@@ -25,6 +25,7 @@ public class DatingManager extends PlayerManager {
         
         // Set landmark + character
         this.game = new DatingGame(character, data);
+        character.incrementDatingCount();
         
         // Trigger quest/achievement
         this.getPlayer().trigger(QuestCondition.CharactersDatingTotal, 1);

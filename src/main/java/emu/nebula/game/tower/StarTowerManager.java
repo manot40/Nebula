@@ -906,9 +906,13 @@ public class StarTowerManager extends PlayerManager {
                 game.getDifficulty()
             );
             
-            // Star Tower book event quests (anecdotes)
+            // Star Tower book event quests (anecdotes) and character affinity tower count
             for (int charId : game.getCharIds()) {
                 this.getPlayer().trigger(QuestCondition.CharacterPassedWithSpecificTowerAndCount, 1, charId);
+                var character = this.getPlayer().getCharacters().getCharacterById(charId);
+                if (character != null) {
+                    character.incrementTowerCount();
+                }
             }
             
             // Achievement conditions

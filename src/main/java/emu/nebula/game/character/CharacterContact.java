@@ -20,6 +20,7 @@ public class CharacterContact {
     private transient GameCharacter character;
     
     private boolean top;
+    private boolean datingTop;
     private long triggerTime;
     private Map<Integer, CharacterChat> chats;
 
@@ -138,6 +139,11 @@ public class CharacterContact {
         this.top = !this.top;
         
         // TODO save more efficiently
+        this.getCharacter().save();
+    }
+
+    public void setDatingTop(boolean top) {
+        this.datingTop = top;
         this.getCharacter().save();
     }
     
