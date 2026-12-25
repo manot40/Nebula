@@ -156,6 +156,14 @@ public class VampireSurvivorManager extends PlayerManager {
         
         // Save earned cards to the database
         this.updateSavedCards();
+
+        // Update Vampire Survivor quests (cond 77 checks isWin)
+        getPlayer().getQuestManager().updateVampireQuests(
+            game.getId(),
+            isWin,
+            score,
+            game.getData().getType() == 3
+        );
         
         // Skip if we didn't win
         if (!isWin) {

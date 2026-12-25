@@ -10,6 +10,8 @@ import lombok.Getter;
 public class TraceHuntControlDef extends BaseDef {
     private int Id;
     private int[] BossList;
+    private int OtherHuntCost1Tid;
+    private int OtherHuntCost1Qty;
     
     private String StartTime;
     private String EndTime;

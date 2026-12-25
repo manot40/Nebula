@@ -19,7 +19,7 @@ public class HandlerVampireSurvivorSettleReq extends NetHandler {
         var game = session.getPlayer().getVampireSurvivorManager().getGame();
         
         if (game == null) {
-            session.encodeMsg(NetMsgId.vampire_survivor_settle_failed_ack);
+            return session.encodeMsg(NetMsgId.vampire_survivor_settle_failed_ack);
         }
         
         // Settle area

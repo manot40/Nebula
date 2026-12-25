@@ -3,6 +3,8 @@ package emu.nebula.game.instance;
 import java.util.ArrayList;
 
 import emu.nebula.GameConstants;
+import emu.nebula.Nebula;
+import emu.nebula.data.resources.WeekBossLevelDef;
 import emu.nebula.game.inventory.ItemParamMap;
 import emu.nebula.game.player.Player;
 import emu.nebula.game.player.PlayerChangeInfo;
@@ -187,6 +189,45 @@ public class InstanceManager extends PlayerManager {
         change.setExtraData(settleData);
         
         // Success
+        return change.setSuccess(true);
+    }
+
+    public PlayerChangeInfo sweepWeekly(WeekBossLevelDef data, int count) {
+        if (data == null || count <= 0) {
+            return null;
+        }
+
+        boolean cleared = getProgress().getWeekBossLog().get(data.getId()) >= 1
+                || Nebula.getConfig().getServerOptions().unlockInstances;
+        if (!cleared) {
+            return null;
+        }
+
+        if (getPlayer().getInventory().getResourceCount(GameConstants.WEEKLY_ENTRY_ITEM_ID) < count) {
+            return null;
+        }
+
+        var change = new PlayerChangeInfo();
+        getPlayer().getInventory().removeItem(GameConstants.WEEKLY_ENTRY_ITEM_ID, count, change);
+
+        var list = new ArrayList<ItemParamMap>();
+        var totalRewards = new ItemParamMap();
+        for (int i = 0; i < count; i++) {
+            var rewards = data.getRewards().generate();
+            list.add(rewards);
+            totalRewards.add(rewards);
+        }
+
+        if (!totalRewards.isEmpty()) {
+            getPlayer().getInventory().addItems(totalRewards, change);
+        }
+
+        change.setExtraData(list);
+
+        getPlayer().trigger(QuestCondition.WeekBoosClearSpecificDifficultyAndTotal, count);
+        getPlayer().trigger(QuestCondition.WeekBossClearTotal, count);
+        getPlayer().trigger(QuestCondition.BattleTotal, count);
+
         return change.setSuccess(true);
     }
 

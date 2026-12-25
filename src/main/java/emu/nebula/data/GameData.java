@@ -157,6 +157,7 @@ public class GameData {
     
     // ===== Vampire Survivor =====
     @Getter private static DataTable<VampireSurvivorDef> VampireSurvivorDataTable = new DataTable<>();
+    @Getter private static DataTable<VampireSurvivorQuestDef> VampireSurvivorQuestDataTable = new DataTable<>();
     @Getter private static DataTable<VampireTalentDef> VampireTalentDataTable = new DataTable<>();
     
     // ===== Score Boss =====
@@ -166,6 +167,7 @@ public class GameData {
     // ===== Trace Hunt =====
     @Getter private static DataTable<TraceHuntControlDef> TraceHuntControlDataTable = new DataTable<>();
     @Getter private static DataTable<TraceHuntLevelDef> TraceHuntLevelDataTable = new DataTable<>();
+    @Getter private static DataTable<TraceHuntNpcBossDef> TraceHuntNpcBossDataTable = new DataTable<>();
     @Getter private static DataTable<TraceHuntSelfHuntExtraCostDef> TraceHuntSelfHuntExtraCostDataTable = new DataTable<>();
     
     // ===== Dorm =====

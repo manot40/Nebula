@@ -57,6 +57,8 @@ public enum QuestCondition {
     RegionBossClearSpecificTypeWithTotal                                          (72),
     CharactersWithSpecificDatingCount                                             (73),
     CharactersDatingTotal                                                         (74),
+    VampireSurvivorSeasonScore                                                    (75),
+    VampireSurvivorLevelScore                                                     (76),
     VampireSurvivorPassedSpecificLevel                                            (77),
     CharacterParticipateTowerNumber                                               (78),
     CharacterAllSkillReachSpecificLevel                                           (79),

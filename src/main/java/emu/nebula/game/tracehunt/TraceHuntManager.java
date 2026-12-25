@@ -305,12 +305,12 @@ public class TraceHuntManager extends PlayerManager implements GameDatabaseObjec
     // Log collection
     
     public void incrementHuntCount(int bossId) {
-        var log = this.getBosses().computeIfAbsent(bossId, i -> new TraceHuntBoss(this.getBossId()));
+        var log = this.getBosses().computeIfAbsent(bossId, TraceHuntBoss::new);
         log.incrementHuntCount();
     }
     
     public void incrementAssistCount(int bossId) {
-        var log = this.getBosses().computeIfAbsent(bossId, i -> new TraceHuntBoss(this.getBossId()));
+        var log = this.getBosses().computeIfAbsent(bossId, TraceHuntBoss::new);
         log.incrementAssistCount();
     }
     
@@ -460,6 +460,84 @@ public class TraceHuntManager extends PlayerManager implements GameDatabaseObjec
         
         // Success
         return change;
+    }
+
+    private int getOtherHuntPermitCost() {
+        var control = this.getControlData();
+        return control != null && control.getOtherHuntCost1Qty() > 0 ? control.getOtherHuntCost1Qty() : 1;
+    }
+
+    private boolean isNpcBoss(int bossId) {
+        for (var def : GameData.getTraceHuntNpcBossDataTable()) {
+            if (def.getBossId() == bossId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isValidBoss(int bossId) {
+        if (this.isNpcBoss(bossId)) {
+            return true;
+        }
+        for (var control : GameData.getTraceHuntControlDataTable()) {
+            if (control.getBossList() == null) {
+                continue;
+            }
+            for (int id : control.getBossList()) {
+                if (id == bossId) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private void grantAssistReward(int bossId, int costQty, PlayerChangeInfo change) {
+        this.addHuntPermits(-costQty, 0, change, false);
+        this.incrementAssistCount(bossId);
+        this.assistCount++;
+        this.addExp(50);
+        this.getPlayer().getInventory().addItem(GameConstants.TRACE_HUNT_TOKEN_ID, this.getRandomMedals(), change);
+        this.save();
+    }
+
+    public PlayerChangeInfo settleNpc(int bossId, int difficulty, int score, int star) {
+        // shortcut: matches NPC bossId across all ControlIds without enforcing active controlId rotation
+        if (!this.isNpcBoss(bossId)) {
+            return null;
+        }
+
+        // shortcut: stars clamped without battle verification, upgrade when server-side battle scoring exists
+        star = Math.min(Math.max(star, 0), 7);
+
+        var change = new PlayerChangeInfo();
+        if (star >= 1) {
+            int costQty = this.getOtherHuntPermitCost();
+            if (this.huntPermits < costQty) {
+                return null;
+            }
+            this.grantAssistReward(bossId, costQty, change);
+        }
+
+        return change.setSuccess(true);
+    }
+
+    public PlayerChangeInfo sweep(long ownerUid, int bossId, long bossCreateTime, int difficulty) {
+        if (ownerUid == this.getPlayerUid() || !this.isValidBoss(bossId)) {
+            return null;
+        }
+
+        int costQty = this.getOtherHuntPermitCost();
+        if (this.huntPermits < costQty) {
+            return null;
+        }
+
+        // shortcut: sweep grants assist rewards without mutating another player's live boss HP or validating bossCreateTime, upgrade when cross-player hunt state is implemented
+        var change = new PlayerChangeInfo();
+        this.grantAssistReward(bossId, costQty, change);
+
+        return change.setSuccess(true);
     }
 
     public PlayerChangeInfo claimReward() {

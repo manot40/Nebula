@@ -61,6 +61,8 @@ public class StarTowerBuild implements GameDatabaseObject {
         this.uid = Snowflake.newUid();
         this.playerUid = player.getUid();
         this.name = "";
+        this.charIds = new int[3];
+        this.discIds = new int[6];
         this.charPots = new ItemParamMap();
         this.potentials = new ItemParamMap();
         this.subNoteSkills = new ItemParamMap();

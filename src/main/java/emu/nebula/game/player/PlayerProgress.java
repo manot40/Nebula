@@ -1,6 +1,7 @@
 package emu.nebula.game.player;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import dev.morphia.annotations.Entity;
@@ -63,6 +64,7 @@ public class PlayerProgress extends PlayerManager implements GameDatabaseObject 
     
     // Fate cards
     private IntSet fateCards;
+    private IntSet claimedFateCardQuests;
     
     // Tutorial
     private Map<Integer, TutorialLevelLog> tutorialLog;
@@ -97,6 +99,7 @@ public class PlayerProgress extends PlayerManager implements GameDatabaseObject 
         
         // Fate cards
         this.fateCards = new IntOpenHashSet();
+        this.claimedFateCardQuests = new IntOpenHashSet();
         
         // Tutorials
         this.tutorialLog = new HashMap<>();
@@ -218,6 +221,14 @@ public class PlayerProgress extends PlayerManager implements GameDatabaseObject 
         Nebula.getGameDatabase().update(this, this.getUid(), logName + "." + id, newStar);
     }
     
+    public void addClaimedFateCardQuests(List<Integer> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        this.claimedFateCardQuests.addAll(ids);
+        Nebula.getGameDatabase().addToSet(this, this.getUid(), "claimedFateCardQuests", ids);
+    }
+
     public boolean isNewPotential(int id) {
         // Get character that uses this potential
         var character = this.getPlayer().getCharacters().getCharacterFromPotential(id);
@@ -361,6 +372,12 @@ public class PlayerProgress extends PlayerManager implements GameDatabaseObject 
             shouldSave = true;
         }
         
+        // Fix missing claimed fate card quests
+        if (this.claimedFateCardQuests == null) {
+            this.claimedFateCardQuests = new IntOpenHashSet();
+            shouldSave = true;
+        }
+
         // Set star tower vita data
         if (this.towerVitaData == null) {
             this.towerVitaData = new StarTowerVitaData(this);

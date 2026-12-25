@@ -24,9 +24,8 @@ public class HandlerVampireSurvivorApplyReq extends NetHandler {
         
         // Build response
         var rsp = VampireSurvivorApplyResp.newInstance()
-                .setReward(game.getRewardProto());
-        
-        rsp.getMutableSelect();
+                .setReward(game.getRewardProto())
+                .setSelect(game.getExtraRewardProto());
         
         // Encode and send
         return session.encodeMsg(NetMsgId.vampire_survivor_apply_succeed_ack, rsp);

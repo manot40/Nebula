@@ -1,5 +1,7 @@
 package emu.nebula.game.vampire;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -7,7 +9,11 @@ import emu.nebula.data.GameData;
 import emu.nebula.data.resources.FateCardDef;
 import emu.nebula.data.resources.VampireSurvivorDef;
 import emu.nebula.proto.Public.CardInfo;
+import emu.nebula.proto.Public.UseBuild;
+import emu.nebula.proto.Public.VampireSurvivorFateCardSelect;
 import emu.nebula.proto.Public.VampireSurvivorLevelReward;
+import emu.nebula.proto.VampireSurvivorInfo.VampireSceneInfo;
+import emu.nebula.proto.VampireSurvivorInfo.VampireSurvivorInfoResp;
 import emu.nebula.util.WeightedList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
@@ -28,6 +34,7 @@ public class VampireSurvivorGame {
     // Reward selector
     private int rewardLevel;
     private IntList rewards;
+    private IntList extraRewards;
     
     // Areas
     private List<VampireSurvivorArea> areas;
@@ -42,6 +49,7 @@ public class VampireSurvivorGame {
         
         this.cards = new IntOpenHashSet();
         this.rewards = new IntArrayList();
+        this.extraRewards = new IntArrayList();
         this.areas = new ObjectArrayList<>();
         
         // Cache fate cards from bundles
@@ -49,6 +57,7 @@ public class VampireSurvivorGame {
         
         // Calculate next rewards
         this.calcRewards();
+        this.calcExtraRewards();
     }
     
     public int getId() {
@@ -136,6 +145,45 @@ public class VampireSurvivorGame {
         // Success
         return cardId;
     }
+
+    public void calcExtraRewards() {
+        this.extraRewards.clear();
+        List<Integer> pool = new ArrayList<>();
+        for (var card : this.getRandomCards()) {
+            if (!this.getCards().contains(card.getId())) {
+                pool.add(card.getId());
+            }
+        }
+        Collections.shuffle(pool);
+        int count = Math.min(2, pool.size());
+        for (int i = 0; i < count; i++) {
+            this.extraRewards.add(pool.get(i).intValue());
+        }
+    }
+
+    public int selectExtraReward(int index, boolean reRoll) {
+        if (reRoll) {
+            // shortcut: allows unlimited free rerolls without charging coin cost, upgrade when reroll pricing table is wired
+            this.calcExtraRewards();
+            return 0;
+        }
+        if (index < 0 || index >= this.extraRewards.size()) {
+            return -1;
+        }
+        int cardId = this.extraRewards.getInt(index);
+        this.cards.add(cardId);
+        this.extraRewards.clear();
+        return cardId;
+    }
+
+    public void restart() {
+        // shortcut: resets run card selection on restart without tracking per-half snapshot, upgrade when full mid-run persistence is implemented
+        this.cards.clear();
+        this.areas.clear();
+        this.rewardLevel = 0;
+        this.calcRewards();
+        this.calcExtraRewards();
+    }
     
     public IntList calcRewardChest(int event, int number) {
         // Init variables
@@ -191,5 +239,41 @@ public class VampireSurvivorGame {
         }
         
         return proto;
+    }
+
+    public VampireSurvivorFateCardSelect getExtraRewardProto() {
+        var pkg = VampireSurvivorFateCardSelect.newInstance();
+        for (int id : this.extraRewards) {
+            pkg.addCards(CardInfo.newInstance()
+                    .setId(id)
+                    .setNew(this.isNewCard(id)));
+        }
+        return pkg;
+    }
+
+    public VampireSurvivorInfoResp toInfoProto() {
+        var rsp = VampireSurvivorInfoResp.newInstance()
+                .setId(this.getId())
+                .setReward(this.getRewardProto());
+
+        for (int i = 0; i < this.builds.length; i++) {
+            var scene = VampireSceneInfo.newInstance()
+                    .setSceneType(i + 1)
+                    .setBuild(UseBuild.newInstance().setBuildId(this.builds[i]).setTypeValue(1));
+            if (i < this.areas.size()) {
+                var area = this.areas.get(i);
+                scene.setTime(area.getTime());
+                scene.addAllKillCount(area.getKillCount());
+            }
+            rsp.addScenes(scene);
+        }
+
+        for (int cardId : this.cards) {
+            rsp.addFateCardIds(cardId);
+        }
+
+        // shortcut: ClientData left at proto defaults (Level=0) until mid-run level/effect snapshot persistence is added
+        rsp.getMutableClientData();
+        return rsp;
     }
 }

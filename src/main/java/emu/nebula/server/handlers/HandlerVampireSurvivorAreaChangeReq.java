@@ -18,7 +18,7 @@ public class HandlerVampireSurvivorAreaChangeReq extends NetHandler {
         var game = session.getPlayer().getVampireSurvivorManager().getGame();
         
         if (game == null) {
-            session.encodeMsg(NetMsgId.vampire_survivor_area_change_failed_ack);
+            return session.encodeMsg(NetMsgId.vampire_survivor_area_change_failed_ack);
         }
         
         // Calculate score for area

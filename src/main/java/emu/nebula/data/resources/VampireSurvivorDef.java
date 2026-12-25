@@ -9,6 +9,7 @@ import lombok.Getter;
 public class VampireSurvivorDef extends BaseDef {
     private int Id;
     private int Mode;
+    private int Type;
     private int NeedWorldClass;
     private int[] FateCardBundle;
     

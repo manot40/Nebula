@@ -36,14 +36,15 @@ All `2.3.0.158` requests (`dorm_get_furniture_num` 9574, `dorm_furniture_build_d
 
 ### Combat modes
 
-| System | Missing requests | Related tables |
-| :--- | :--- | :--- |
-| Traveler Duel (**whole mode**) | `traveler_duel_level_apply` (7201), `traveler_duel_level_settle` (7204), `traveler_duel_info` (7207), `traveler_duel_quest_reward_receive` (7210), `traveler_duel_rank` (7213), `traveler_duel_rank_upload` (7216) | `TravelerDuelBoss`, `TravelerDuelBossLevel`, `TravelerDuelChallengeDifficulty`, `TravelerDuelFloor` |
-| Vampire Survivor | `vampire_survivor_quest_reward_receive` (8216), `vampire_survivor_extra_reward_select` (8222), `vampire_survivor_restart` (8225), `vampire_survivor_info` (8313) | `VampireSurvivorQuest`, `VampireRankSeason` |
-| Infinity Tower | `infinity_tower_daily_reward_receive` (4510), `infinity_tower_plot_reward_receive` (4513) | `InfinityTowerBountyLevel`; `InfinityTowerPlot` is empty |
-| Trace Hunt | `trace_hunt_npc_settle` (5222), `trace_hunt_sweep` (5225) | `TraceHuntNpcBoss` |
-| Weekly boss | `week_boss_sweep` (7416) | `WeekBossFloor` |
-| Star Tower book | `tower_book_fate_card_reward_receive` (6104) | `StarTowerBookFateCardQuest` (already loaded) |
+All active `2.3.0.158` requests are implemented:
+- Star Tower book: `tower_book_fate_card_reward_receive` (6104) and fixed `tower_book_fate_card_detail` (6101) to report claimed quests only.
+- Weekly boss: `week_boss_sweep` (7416).
+- Trace Hunt: `trace_hunt_npc_settle` (5222) and `trace_hunt_sweep` (5225).
+- Vampire Survivor: `vampire_survivor_quest_reward_receive` (8216), `vampire_survivor_extra_reward_select` (8222), `vampire_survivor_restart` (8225), and `vampire_survivor_info` (8313).
+
+Retired / empty-table opcodes in `2.3.0.158`:
+- Traveler Duel permanent mode (`7201`, `7204`, `7207`, `7210`, `7213`, `7216`): `TravelerDuelLevelPanel` is unregistered in `PanelDefine.lua`, `GetTravelerDuelData` has no callers, and `TravelerDuelChallengeSeason` / `TravelerDuelChallengeRankReward` are absent from `resources/bin/`. Active Traveler Duel is `TravelerDuelActivity` (`10001`–`10019`, already implemented).
+- Infinity Tower (`4510`, `4513`): `InfinityTowerPlot.json` is empty, `InfinityTowerBountyLevel.json` has no reward fields, and `PlayerInfinityTowerData:CacheInfinityData` hardcodes `self.BountyLevel = 0`.
 
 ### Shop, account and social
 

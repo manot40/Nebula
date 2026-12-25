@@ -85,6 +85,7 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
         this.initGuideMissionQuests();
         this.initTourGuideQuests();
         this.initAssistQuests();
+        this.initVampireQuests();
         
         this.resetDailyQuests(true);
         
@@ -911,6 +912,7 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
             this.initGuideMissionQuests();
             this.initTourGuideQuests();
             this.initAssistQuests();
+            this.initVampireQuests();
             
             // Reset daily quests
             this.resetDailyQuests(true);
@@ -934,6 +936,10 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
             }
 
             if (this.initAssistQuests()) {
+                changed = true;
+            }
+
+            if (this.initVampireQuests()) {
                 changed = true;
             }
             
@@ -1294,6 +1300,70 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
         // shortcut: ShowBuildId StarTowerBuildInfo grant on groups 1005/2005 omitted; client handles null BuildInfo
         var change = this.getPlayer().getInventory().addItems(def.getRewards());
         return AssistGroupRewardResp.newInstance().setChange(change.toProto());
+    }
+
+    public synchronized boolean initVampireQuests() {
+        boolean changed = false;
+        for (var data : GameData.getVampireSurvivorQuestDataTable()) {
+            if (!this.getList().containsKey(data.getQuestKey())) {
+                this.addQuest(new GameQuest(data));
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    public synchronized void updateVampireQuests(int levelId, boolean isWin, int score, boolean isSeason) {
+        boolean changed = false;
+        for (var quest : this.getList().values()) {
+            if (quest.getType() != QuestType.VampireSurvivorNormal && quest.getType() != QuestType.VampireSurvivorSeason) {
+                continue;
+            }
+            boolean updated = switch (quest.getCond()) {
+                case 77 -> isWin && quest.getParam() == levelId && quest.setProgress(1);
+                case 76 -> quest.getParam() == levelId && score > quest.getCurProgress() && quest.setProgress(score);
+                // shortcut: accumulates season score across runs without season-reset rotation, upgrade when VampireRankSeason rotation is implemented
+                case 75 -> isSeason && score > 0 && quest.addProgress(score);
+                default -> false;
+            };
+            if (updated) {
+                this.syncQuest(quest);
+                changed = true;
+            }
+        }
+        if (changed) {
+            this.save();
+        }
+    }
+
+    public synchronized PlayerChangeInfo claimVampireQuests(int wireQuestType, int[] questIds) {
+        int questType = switch (wireQuestType) {
+            case 1 -> QuestType.VampireSurvivorNormal;
+            case 2 -> QuestType.VampireSurvivorSeason;
+            default -> -1;
+        };
+        if (questType == -1 || questIds == null || questIds.length == 0) {
+            return null;
+        }
+
+        var rewards = new ItemParamMap();
+        boolean claimedAny = false;
+        for (int questId : questIds) {
+            var quest = this.getQuest(questType, questId);
+            var def = GameData.getVampireSurvivorQuestDataTable().get(questId);
+            if (quest != null && def != null && quest.canClaim()) {
+                quest.setClaimed(true);
+                def.addRewards(rewards);
+                claimedAny = true;
+            }
+        }
+
+        if (!claimedAny) {
+            return null;
+        }
+
+        this.save();
+        return this.getPlayer().getInventory().addItems(rewards).setSuccess(true);
     }
 
     /**
