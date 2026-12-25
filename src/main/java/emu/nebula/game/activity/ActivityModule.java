@@ -147,7 +147,6 @@ public class ActivityModule extends GameContextModule {
         //this.activities.add(800001); // Causes soft lock in event screen
 
         // Through Hostile Depths (beta)
-        //this.activities.add(900001); // Causes soft lock in event screen
         
         // 1st anniversary
         //this.activities.add(301051);

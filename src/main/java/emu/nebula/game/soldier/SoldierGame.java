@@ -14,12 +14,14 @@ import dev.morphia.annotations.Entity;
 import emu.nebula.data.GameData;
 import emu.nebula.data.resources.SoldierCharacterDef;
 import emu.nebula.data.resources.SoldierCheckStageAddScoreDef;
+import emu.nebula.data.resources.SoldierEquipmentDef;
 import emu.nebula.data.resources.SoldierEventBattlePoolDef;
 import emu.nebula.data.resources.SoldierEventPersonalityStoryDef;
 import emu.nebula.data.resources.SoldierFloorDef;
 import emu.nebula.data.resources.SoldierGradeChallengeDef;
 import emu.nebula.data.resources.SoldierNodePlanDef;
 import emu.nebula.data.resources.SoldierShopPoolDef;
+import emu.nebula.data.resources.SoldierSpecialItemDef;
 import emu.nebula.data.resources.SoldierStoryPersonalityOptionDef;
 import emu.nebula.data.resources.SoldierStoryRewardDef;
 import emu.nebula.data.resources.SoldierStrategyCardDef;
@@ -67,7 +69,6 @@ public class SoldierGame {
     public static final int PHASE_CHECK_STAGE = 8;
     public static final int PHASE_SELECT_CARD = 9;
 
-    private static final int AFTER_CARD_ADVANCE_NODE = 1;
     private static final int AFTER_CARD_ENTER_NODE = 2;
 
     private transient SoldierManager manager;
@@ -85,11 +86,13 @@ public class SoldierGame {
     private int shopExp;
     private boolean shopLocked;
     private int freeRefreshes;
+    private int tempFreeRefreshes;
     private int interestCapBonus;
     private int winningStreak;
     private int losingStreak;
     private int deployVersion;
     private int nextChessUid;
+    private int nextEquipUid;
     private int dataVersion;
     private String clientData;
     private boolean usedLastStand;
@@ -101,6 +104,7 @@ public class SoldierGame {
     private int shopCaseId;
     private int deployOptCaseId;
     private int clientEventCaseId;
+    private int equipSyncCaseId;
 
     private int currentFloorId;
     private int eventBattleId;
@@ -115,11 +119,17 @@ public class SoldierGame {
     private int checkStageTimeScore;
 
     private List<ChessEntry> chessList;
+    private List<EquipEntry> equipList;
+    private Map<String, Integer> items;
+    private Map<String, List<Integer>> itemUseOptions;
+    private Set<Integer> unlockedEquipTids;
+    private Set<Integer> unlockedItemTids;
     private List<Integer> shopGoods;
     private List<Integer> eventChoices;
     private List<Integer> storyOptionIds;
     private Map<String, List<Integer>> storyPreviewCards;
     private Map<String, List<Integer>> storyPreviewChess;
+    private Map<String, List<Integer>> storyPreviewEquips;
     private List<Integer> cardChoices;
     private List<Integer> strategyCards;
     private Set<Integer> tracePartnerTypes;
@@ -133,11 +143,17 @@ public class SoldierGame {
         this.seasonId = seasonId;
         this.gradeChallengeId = challengeId;
         this.chessList = new ArrayList<>();
+        this.equipList = new ArrayList<>();
+        this.items = new HashMap<>();
+        this.itemUseOptions = new HashMap<>();
+        this.unlockedEquipTids = new HashSet<>();
+        this.unlockedItemTids = new HashSet<>();
         this.shopGoods = new ArrayList<>();
         this.eventChoices = new ArrayList<>();
         this.storyOptionIds = new ArrayList<>();
         this.storyPreviewCards = new HashMap<>();
         this.storyPreviewChess = new HashMap<>();
+        this.storyPreviewEquips = new HashMap<>();
         this.cardChoices = new ArrayList<>();
         this.strategyCards = new ArrayList<>();
         this.tracePartnerTypes = new HashSet<>();
@@ -158,11 +174,13 @@ public class SoldierGame {
         this.shopExp = 0;
         this.shopLocked = false;
         this.freeRefreshes = 0;
+        this.tempFreeRefreshes = hasTechNode(10027) ? 1 : 0;
         this.interestCapBonus = 0;
         this.winningStreak = 0;
         this.losingStreak = 0;
         this.deployVersion = 1;
         this.nextChessUid = 1;
+        this.nextEquipUid = 1;
         this.dataVersion = 1;
         this.clientData = "";
         this.usedLastStand = false;
@@ -191,27 +209,93 @@ public class SoldierGame {
             chessList().add(entry);
         }
 
+        if (isEquipmentUnlocked()) {
+            grantRandomEquipmentByType(1, null);
+        }
+
         this.phase = PHASE_BOSS_ABILITY;
         this.mainCaseId = nextCaseId();
         this.clientEventCaseId = nextCaseId();
+        this.equipSyncCaseId = nextCaseId();
     }
 
     public void postLoad(SoldierManager manager) {
         this.manager = manager;
         chessList();
+        equipList();
+        items();
+        itemUseOptions();
+        unlockedEquipTids();
+        unlockedItemTids();
         shopGoods();
         eventChoices();
         storyOptionIds();
         storyPreviewCards();
         storyPreviewChess();
+        storyPreviewEquips();
         cardChoices();
         strategyCards();
         tracePartnerTypes();
+        if (this.nextEquipUid <= 0) {
+            this.nextEquipUid = equipList().stream().mapToInt(EquipEntry::getUid).max().orElse(0) + 1;
+        }
+        if (this.equipSyncCaseId <= 0) {
+            this.equipSyncCaseId = nextCaseId();
+        }
     }
 
     private List<ChessEntry> chessList() {
         if (this.chessList == null) this.chessList = new ArrayList<>();
         return this.chessList;
+    }
+
+    private List<EquipEntry> equipList() {
+        if (this.equipList == null) this.equipList = new ArrayList<>();
+        return this.equipList;
+    }
+
+    private Map<String, Integer> items() {
+        if (this.items == null) this.items = new HashMap<>();
+        return this.items;
+    }
+
+    private Map<String, List<Integer>> itemUseOptions() {
+        if (this.itemUseOptions == null) this.itemUseOptions = new HashMap<>();
+        return this.itemUseOptions;
+    }
+
+    public Set<Integer> getUnlockedEquipTids() {
+        return unlockedEquipTids();
+    }
+
+    private Set<Integer> unlockedEquipTids() {
+        if (this.unlockedEquipTids == null) this.unlockedEquipTids = new HashSet<>();
+        return this.unlockedEquipTids;
+    }
+
+    public Set<Integer> getUnlockedItemTids() {
+        return unlockedItemTids();
+    }
+
+    private Set<Integer> unlockedItemTids() {
+        if (this.unlockedItemTids == null) this.unlockedItemTids = new HashSet<>();
+        return this.unlockedItemTids;
+    }
+
+    public boolean hasEquipTid(int tid) {
+        for (var eq : equipList()) {
+            if (eq.tid == tid) return true;
+        }
+        return false;
+    }
+
+    public int getItemCount(int tid) {
+        return items().getOrDefault(String.valueOf(tid), 0);
+    }
+
+    private Map<String, List<Integer>> storyPreviewEquips() {
+        if (this.storyPreviewEquips == null) this.storyPreviewEquips = new HashMap<>();
+        return this.storyPreviewEquips;
     }
 
     private List<Integer> shopGoods() {
@@ -282,6 +366,9 @@ public class SoldierGame {
         }
         if (reqId == this.clientEventCaseId && req.hasClientSyncReq()) {
             return interactClientEvent(req);
+        }
+        if (this.equipSyncCaseId > 0 && reqId == this.equipSyncCaseId && req.hasEquipSyncReq()) {
+            return interactEquipSync(req);
         }
         if (reqId != this.mainCaseId) {
             return null;
@@ -416,6 +503,177 @@ public class SoldierGame {
         return rsp;
     }
 
+    private SoldierInteractResp interactEquipSync(SoldierInteractReq req) {
+        var sync = req.getEquipSyncReq();
+        if (sync.hasDeployVersion() && sync.getDeployVersion() != this.deployVersion) {
+            return equipRollbackResp(req.getId());
+        }
+        var change = new PlayerChangeInfo();
+        var equipResp = PublicSoldier.InteractEquipSyncResp.newInstance();
+
+        if (sync.hasEquipInstall()) {
+            var act = sync.getEquipInstall();
+            var eq = findEquipByUid(act.getEquipUID());
+            var chess = findChessByUid(act.getChessUID());
+            if (eq == null || eq.chessUid != 0 || chess == null) {
+                return equipRollbackResp(req.getId());
+            }
+            int slot = act.getSlot() >= 1 && act.getSlot() <= 3 ? act.getSlot() : firstEmptyEquipSlot(chess.uid);
+            if (slot == 0 || findEquipAtSlot(chess.uid, slot) != null
+                    || hasExclusiveEquipConflict(chess.uid, eq.tid, eq)) {
+                return equipRollbackResp(req.getId());
+            }
+            eq.chessUid = chess.uid;
+            eq.slot = slot;
+            addChessChange(change, PublicSoldier.SoldierTransform.newInstance().addEquipUpdate(toEquipProto(eq)));
+            equipResp.setSucceed(Public.Nil.newInstance());
+        } else if (sync.hasEquipUninstall()) {
+            var eq = findEquipByUid(sync.getEquipUninstall().getEquipUID());
+            if (eq == null || eq.chessUid == 0) {
+                return equipRollbackResp(req.getId());
+            }
+            var eqDef = GameData.getSoldierEquipmentDataTable().get(eq.tid);
+            if (eqDef != null && !eqDef.isIsRemovable()) {
+                return equipRollbackResp(req.getId());
+            }
+            eq.chessUid = 0;
+            eq.slot = 0;
+            addChessChange(change, PublicSoldier.SoldierTransform.newInstance().addEquipUpdate(toEquipProto(eq)));
+            equipResp.setSucceed(Public.Nil.newInstance());
+        } else if (sync.hasEquipMove()) {
+            var act = sync.getEquipMove();
+            var eq = findEquipByUid(act.getEquipUID());
+            var targetChess = findChessByUid(act.getChessUID());
+            if (eq == null || targetChess == null) {
+                return equipRollbackResp(req.getId());
+            }
+            int targetSlot = act.getSlot() >= 1 && act.getSlot() <= 3 ? act.getSlot() : firstEmptyEquipSlot(targetChess.uid);
+            if (targetSlot == 0) {
+                return equipRollbackResp(req.getId());
+            }
+            var existing = findEquipAtSlot(targetChess.uid, targetSlot);
+            if (existing == eq) {
+                equipResp.setSucceed(Public.Nil.newInstance());
+            } else {
+                int oldChessUid = eq.chessUid;
+                int oldSlot = eq.slot;
+                if (hasExclusiveEquipConflict(targetChess.uid, eq.tid, existing == null ? eq : existing)) {
+                    return equipRollbackResp(req.getId());
+                }
+                if (existing != null && oldChessUid > 0
+                        && hasExclusiveEquipConflict(oldChessUid, existing.tid, eq)) {
+                    return equipRollbackResp(req.getId());
+                }
+                var transform = PublicSoldier.SoldierTransform.newInstance();
+                if (existing != null) {
+                    existing.chessUid = oldChessUid;
+                    existing.slot = oldSlot;
+                    transform.addEquipUpdate(toEquipProto(existing));
+                }
+                eq.chessUid = targetChess.uid;
+                eq.slot = targetSlot;
+                transform.addEquipUpdate(toEquipProto(eq));
+                addChessChange(change, transform);
+                equipResp.setSucceed(Public.Nil.newInstance());
+            }
+        } else if (sync.hasEquipForge()) {
+            var act = sync.getEquipForge();
+            var eq = findEquipByUid(act.getEquipUID());
+            var targetDef = GameData.getSoldierEquipmentDataTable().get(act.getTargetTid());
+            if (eq == null || targetDef == null || targetDef.getBaseEquipId() != eq.tid) {
+                return equipRollbackResp(req.getId());
+            }
+            if (targetDef.getHoldLimit() > 0 && countEquipTid(targetDef.getId()) >= targetDef.getHoldLimit()) {
+                return equipRollbackResp(req.getId());
+            }
+            if (eq.chessUid > 0 && hasExclusiveEquipConflict(eq.chessUid, targetDef.getId(), eq)) {
+                return equipRollbackResp(req.getId());
+            }
+            var forged = new EquipEntry();
+            forged.uid = this.nextEquipUid++;
+            forged.tid = targetDef.getId();
+            forged.chessUid = eq.chessUid;
+            forged.slot = eq.slot;
+            equipList().remove(eq);
+            equipList().add(forged);
+            unlockedEquipTids().add(forged.tid);
+            var transforms = List.of(
+                    PublicSoldier.SoldierTransform.newInstance().addEquipConsume(toEquipProto(eq)),
+                    PublicSoldier.SoldierTransform.newInstance().addEquipObtain(toEquipProto(forged)));
+            addChessChange(change, transforms);
+            equipResp.setSucceed(Public.Nil.newInstance());
+        } else if (sync.hasItemUse()) {
+            int tid = sync.getItemUse().getTid();
+            var itemDef = GameData.getSoldierSpecialItemDataTable().get(tid);
+            if (getItemCount(tid) <= 0 || itemDef == null
+                    || itemDef.getItemType() != 1 || itemDef.getItemSType() != 2) {
+                return equipRollbackResp(req.getId());
+            }
+            String key = String.valueOf(tid);
+            var options = itemUseOptions().get(key);
+            if (options == null || options.isEmpty()) {
+                int count = paramAt(itemDef.getUseParams(), 1, 4);
+                options = pickEquipmentTidsByType(1, Math.max(1, count), true);
+                if (options.isEmpty()) {
+                    return equipRollbackResp(req.getId());
+                }
+                itemUseOptions().put(key, options);
+            }
+            var selectProto = PublicSoldier.SoldierItemSelect.newInstance().setTid(tid);
+            for (int optTid : options) {
+                selectProto.addList(optTid);
+            }
+            equipResp.setItemSelect(selectProto);
+        } else if (sync.hasItemSelect()) {
+            int tid = sync.getItemSelect().getTid();
+            int selectTid = sync.getItemSelect().getSelectTid();
+            String key = String.valueOf(tid);
+            var options = itemUseOptions().get(key);
+            var targetDef = GameData.getSoldierEquipmentDataTable().get(selectTid);
+            if (getItemCount(tid) <= 0 || options == null || !options.contains(selectTid) || targetDef == null) {
+                return equipRollbackResp(req.getId());
+            }
+            if (targetDef.getHoldLimit() > 0 && countEquipTid(selectTid) >= targetDef.getHoldLimit()) {
+                return equipRollbackResp(req.getId());
+            }
+            int remaining = getItemCount(tid) - 1;
+            if (remaining <= 0) {
+                items().remove(key);
+            } else {
+                items().put(key, remaining);
+            }
+            itemUseOptions().remove(key);
+            change.add(PublicSoldier.SoldierItem.newInstance().setTid(tid).setQty(-1));
+            grantEquipmentByTid(selectTid, change);
+            equipResp.setSucceed(Public.Nil.newInstance());
+        } else {
+            return equipRollbackResp(req.getId());
+        }
+
+        this.equipSyncCaseId = nextCaseId();
+        this.manager.save();
+
+        var rsp = SoldierInteractResp.newInstance()
+                .setId(req.getId())
+                .setEquipSyncResp(equipResp);
+        addActiveCases(rsp);
+        if (!change.isEmpty()) {
+            rsp.setChange(change.toProto());
+        }
+        return rsp;
+    }
+
+    private SoldierInteractResp equipRollbackResp(int requestId) {
+        this.equipSyncCaseId = nextCaseId();
+        this.manager.save();
+        var rsp = SoldierInteractResp.newInstance()
+                .setId(requestId)
+                .setEquipSyncResp(PublicSoldier.InteractEquipSyncResp.newInstance()
+                        .setDeploy(buildDeployProto()));
+        addActiveCases(rsp);
+        return rsp;
+    }
+
     private SoldierInteractResp interactShop(SoldierInteractReq req) {
         var shop = req.getShopReq();
         var rsp = SoldierInteractResp.newInstance().setId(req.getId());
@@ -463,17 +721,34 @@ public class SoldierGame {
             int value = Math.max(1, character.getCost() * entry.star);
             this.coin += value;
             this.totalCoinEarned += value;
+            var transforms = new ArrayList<PublicSoldier.SoldierTransform>();
+            var detach = PublicSoldier.SoldierTransform.newInstance();
+            boolean detached = false;
+            for (var eq : equipList()) {
+                if (eq.chessUid == entry.uid) {
+                    eq.chessUid = 0;
+                    eq.slot = 0;
+                    detach.addEquipUpdate(toEquipProto(eq));
+                    detached = true;
+                }
+            }
+            if (detached) {
+                transforms.add(detach);
+            }
             chessList().remove(entry);
+            transforms.add(PublicSoldier.SoldierTransform.newInstance().addChessConsume(toChessProto(entry)));
 
             change.add(PublicSoldier.SoldierRes.newInstance().setTid(COIN_TID).setQty(value));
-            addChessChange(change, PublicSoldier.SoldierTransform.newInstance().addChessConsume(toChessProto(entry)));
+            addChessChange(change, transforms);
             shopResp.setRes(PublicSoldier.SoldierRes.newInstance().setTid(COIN_TID).setQty(value));
         } else if (shop.hasRefresh() && shop.getRefresh()) {
-            int refreshCost = this.freeRefreshes > 0 ? 0 : SHOP_REFRESH_COST;
+            int refreshCost = (this.tempFreeRefreshes > 0 || this.freeRefreshes > 0) ? 0 : SHOP_REFRESH_COST;
             if (this.coin < refreshCost) {
                 return null;
             }
-            if (this.freeRefreshes > 0) {
+            if (this.tempFreeRefreshes > 0) {
+                this.tempFreeRefreshes--;
+            } else if (this.freeRefreshes > 0) {
                 this.freeRefreshes--;
             } else {
                 this.coin -= refreshCost;
@@ -529,6 +804,7 @@ public class SoldierGame {
         addActiveCases(rsp);
         return rsp;
     }
+
 
     private SoldierInteractResp interactBattle(SoldierInteractReq req) {
         if (!req.hasBattleReq()) {
@@ -626,6 +902,7 @@ public class SoldierGame {
         return rsp;
     }
 
+
     private SoldierInteractResp interactEventDisputeBattle(SoldierInteractReq req) {
         if (!req.hasEventSettlementOfDisputeBattleReq()) {
             return null;
@@ -688,6 +965,9 @@ public class SoldierGame {
             this.usedLastStand = true;
             this.hp = 1;
         }
+        if (this.hp > 0 && hasTechNode(10006)) {
+            this.hp = Math.min(MAX_HP, this.hp + 2);
+        }
     }
 
     private SoldierInteractResp interactStoryPersonality(SoldierInteractReq req) {
@@ -749,6 +1029,15 @@ public class SoldierGame {
             int resultId = success ? optionDef.getResultId() : optionDef.getFailResultId();
             applyStoryResult(optionId, resultId, rewardBuilder::addRewards, change, rsp);
         }
+        if ((point + stat) >= 20 && hasTechNode(10031) && isEquipmentUnlocked()) {
+            var bonusEquip = grantRandomEquipmentByType(1, change);
+            if (bonusEquip != null) {
+                var gsReward = PublicSoldier.SoldierStoryEventEffectReward.newInstance()
+                        .setRewardType(PublicSoldier.SoldierEventEffectRewardType.EventEquipmentReward);
+                gsReward.getMutableEquipments().addEquipmentRewards(toEquipProto(bonusEquip));
+                rewardBuilder.addGreatSuccessRewards(gsReward);
+            }
+        }
         return completeStoryNode(rsp, selectResp, change);
     }
 
@@ -766,7 +1055,7 @@ public class SoldierGame {
     }
 
     private SoldierInteractResp interactStoryCostly(SoldierInteractReq req) {
-        int idx = storyCostlyOptionIndex(req);
+        int idx = req.hasSelectReq() ? req.getSelectReq().getIndex() : 0;
         if (idx < 1 || idx > storyOptionIds().size()) {
             return null;
         }
@@ -791,19 +1080,6 @@ public class SoldierGame {
 
         rsp.setStoryEventOfCostlySelectResp(costlyResp);
         return advanceOrFinish(rsp, this.hp > 0, change);
-    }
-
-    private static int storyCostlyOptionIndex(SoldierInteractReq req) {
-        if (req.hasSelectReq()) {
-            return req.getSelectReq().getIndex();
-        }
-        if (req.hasEventSettlementOfDisputeReq()) {
-            return req.getEventSettlementOfDisputeReq().getIndex();
-        }
-        if (req.hasStoryEventOfPersonalitySelectReq()) {
-            return req.getStoryEventOfPersonalitySelectReq().getIndex();
-        }
-        return 0;
     }
 
     private SoldierInteractResp interactSelectCard(SoldierInteractReq req) {
@@ -872,10 +1148,6 @@ public class SoldierGame {
             }
             this.manager.save();
             return rsp;
-        }
-        if (this.returnPhaseAfterSelectCard == AFTER_CARD_ADVANCE_NODE) {
-            this.returnPhaseAfterSelectCard = 0;
-            return advanceToNextNodeOrFinish(rsp, this.hp > 0, change);
         }
 
         addActiveCases(rsp);
@@ -983,12 +1255,14 @@ public class SoldierGame {
         storyOptionIds().clear();
         storyPreviewCards().clear();
         storyPreviewChess().clear();
+        storyPreviewEquips().clear();
 
         onEnterNewNode(prevStage, this.stage, change);
         return true;
     }
 
     private void onEnterNewNode(int prevStage, int newStage, PlayerChangeInfo change) {
+        this.tempFreeRefreshes = hasTechNode(10027) ? 1 : 0;
         if (this.bossAbilityId == 101 && this.nodeIndex == 4) {
             this.coin += 6;
             this.totalCoinEarned += 6;
@@ -1007,6 +1281,12 @@ public class SoldierGame {
                 this.coin += stageGold;
                 this.totalCoinEarned += stageGold;
                 change.add(PublicSoldier.SoldierRes.newInstance().setTid(COIN_TID).setQty(stageGold));
+            }
+            if (hasTechNode(10034) && isEquipmentUnlocked()) {
+                grantRandomEquipmentByType(1, change);
+            }
+            if (prevStage == 1 && newStage == 2 && hasTechNode(10037)) {
+                grantRandomGoldStrategyCard(change);
             }
         }
     }
@@ -1040,6 +1320,9 @@ public class SoldierGame {
         if (this.clientEventCaseId > 0) {
             rsp.addCases(PublicSoldier.SoldierCase.newInstance().setId(this.clientEventCaseId)
                     .setClientSyncCase(PublicSoldier.ClientSyncCaseData.newInstance()));
+        }
+        if (this.equipSyncCaseId > 0) {
+            rsp.addCases(buildEquipSyncCaseProto());
         }
     }
 
@@ -1113,6 +1396,7 @@ public class SoldierGame {
         storyOptionIds().clear();
         storyPreviewCards().clear();
         storyPreviewChess().clear();
+        storyPreviewEquips().clear();
 
         int prefix = storyType == 6 ? 2 : 1;
         int minGroup = prefix * 1000 + currentStage * 100;
@@ -1197,13 +1481,17 @@ public class SoldierGame {
             return true;
         }
         var param = opt.getUnlockParam1();
-        if (opt.getUnlockCond1() == 3 && param != null && !param.isEmpty()) {
-            return this.bossAbilityId == param.getFirst();
+        if (param == null || param.isEmpty()) {
+            return true;
         }
-        if (opt.getUnlockCond1() == 4 && param != null && !param.isEmpty()) {
-            return countBoardDeployed() >= param.getFirst() || chessList().size() >= param.getFirst();
-        }
-        return true;
+        return switch (opt.getUnlockCond1()) {
+            // shortcut: OptionChosenInRun (2) history is not tracked per run yet, treat as unlocked.
+            case 2 -> true;
+            case 3 -> this.manager != null && this.manager.hasUnlockedEnding(this.seasonId, param.getFirst());
+            case 4 -> this.manager != null && this.manager.isGradeLevelUnlocked(this.seasonId, param.getFirst());
+            case 7 -> hasTechNode(param.getFirst());
+            default -> true;
+        };
     }
 
     private boolean isOptionSelectable(SoldierStoryPersonalityOptionDef opt) {
@@ -1218,6 +1506,10 @@ public class SoldierGame {
             case 1 -> param.size() >= 2 && bossStatForDimension(param.get(0)) >= param.get(1);
             case 5 -> this.coin >= param.getFirst();
             case 6 -> this.hp > param.getFirst();
+            case 8 -> hasEquipTid(param.getFirst());
+            case 9 -> getItemCount(param.getFirst()) > 0;
+            case 10 -> !hasEquipTid(param.getFirst());
+            case 11 -> getItemCount(param.getFirst()) == 0;
             default -> true;
         };
     }
@@ -1301,6 +1593,38 @@ public class SoldierGame {
                     reward.getMutableCardEffectIds().addValues(cardDef.getCardEffectId());
                 }
             }
+            case 16 -> {
+                int exp = paramAt(param, 0, 5);
+                this.shopExp += exp;
+                updateShopLevel();
+                reward.setRewardType(PublicSoldier.SoldierEventEffectRewardType.EventExpReward).setExp(exp);
+            }
+            case 17 -> {
+                int qty = paramAt(param, 0, 1);
+                this.freeRefreshes += qty;
+                reward.setRewardType(PublicSoldier.SoldierEventEffectRewardType.EventFreeRefreshCountReward)
+                        .setFreeRefreshCnt(qty);
+            }
+            case 18 -> {
+                int count = paramAt(param, 0, 1);
+                int equipType = paramAt(param, 1, 1);
+                reward.setRewardType(PublicSoldier.SoldierEventEffectRewardType.EventEquipmentReward);
+                var eqRewards = reward.getMutableEquipments();
+                for (int eqTid : getOrRollStoryEquipTids(optionId, Math.max(1, count), equipType)) {
+                    var granted = grantEquipmentByTid(eqTid, change);
+                    if (granted != null) {
+                        eqRewards.addEquipmentRewards(toEquipProto(granted));
+                    }
+                }
+            }
+            case 20 -> {
+                int tid = paramAt(param, 0, 0);
+                reward.setRewardType(PublicSoldier.SoldierEventEffectRewardType.EventItemReward);
+                if (grantSpecialItem(tid, 1, change)) {
+                    reward.getMutableItems().addItemRewards(
+                            PublicSoldier.SoldierItem.newInstance().setTid(tid).setQty(1));
+                }
+            }
             default -> reward.setRewardType(PublicSoldier.SoldierEventEffectRewardType.Next);
         }
         return reward;
@@ -1365,6 +1689,25 @@ public class SoldierGame {
                 for (int cardId : getOrRollStoryCardIds(optionId, Math.max(1, count), tier)) {
                     ids.addValues(cardId);
                 }
+            }
+            case 16 -> show.setRewardType(PublicSoldier.SoldierEventEffectRewardType.EventExpReward)
+                    .setExp(paramAt(param, 0, 5));
+            case 17 -> show.setRewardType(PublicSoldier.SoldierEventEffectRewardType.EventFreeRefreshCountReward)
+                    .setFreeRefreshCnt(paramAt(param, 0, 1));
+            case 18 -> {
+                int count = paramAt(param, 0, 1);
+                int equipType = paramAt(param, 1, 1);
+                show.setRewardType(PublicSoldier.SoldierEventEffectRewardType.EventEquipmentReward);
+                var eqs = show.getMutableEquipments();
+                for (int eqTid : getOrRollStoryEquipTids(optionId, Math.max(1, count), equipType)) {
+                    eqs.addEquipmentRewards(PublicSoldier.SoldierEquip.newInstance().setTid(eqTid));
+                }
+            }
+            case 20 -> {
+                int tid = paramAt(param, 0, 0);
+                show.setRewardType(PublicSoldier.SoldierEventEffectRewardType.EventItemReward);
+                show.getMutableItems().addItemRewards(
+                        PublicSoldier.SoldierItem.newInstance().setTid(tid).setQty(1));
             }
             default -> show.setRewardType(PublicSoldier.SoldierEventEffectRewardType.Next)
                     .setNil(Public.Nil.newInstance());
@@ -1653,6 +1996,22 @@ public class SoldierGame {
                     ChessEntry kept = matches.get(0);
                     ChessEntry c1 = matches.get(1);
                     ChessEntry c2 = matches.get(2);
+                    var transferTransform = PublicSoldier.SoldierTransform.newInstance();
+                    boolean movedEquip = false;
+                    for (var eq : equipList()) {
+                        if (eq.chessUid == c1.uid || eq.chessUid == c2.uid) {
+                            int targetSlot = hasExclusiveEquipConflict(kept.uid, eq.tid, eq)
+                                    ? 0 : firstEmptyEquipSlot(kept.uid);
+                            eq.chessUid = targetSlot > 0 ? kept.uid : 0;
+                            eq.slot = targetSlot;
+                            transferTransform.addEquipUpdate(toEquipProto(eq));
+                            movedEquip = true;
+                        }
+                    }
+                    if (movedEquip) {
+                        // Separate EquipUpdate before ChessConsume so client doesn't orphan equips.
+                        transforms.add(transferTransform);
+                    }
                     chessList().remove(c1);
                     chessList().remove(c2);
                     kept.star++;
@@ -2010,10 +2369,31 @@ public class SoldierGame {
             info.addCases(PublicSoldier.SoldierCase.newInstance().setId(this.clientEventCaseId)
                     .setClientSyncCase(PublicSoldier.ClientSyncCaseData.newInstance()));
         }
+        if (this.equipSyncCaseId > 0) {
+            info.addCases(buildEquipSyncCaseProto());
+        }
 
         var bag = info.getMutableBag();
         bag.setDeploy(buildDeployProto());
         bag.addRes(PublicSoldier.SoldierRes.newInstance().setTid(COIN_TID).setQty(this.coin));
+        for (var entry : items().entrySet()) {
+            if (entry.getValue() > 0) {
+                bag.addItems(PublicSoldier.SoldierItem.newInstance()
+                        .setTid(Integer.parseInt(entry.getKey()))
+                        .setQty(entry.getValue()));
+            }
+        }
+
+        if (isEquipmentUnlocked()) {
+            info.addEffects(PublicSoldier.SoldierEffectInfo.newInstance()
+                    .setUnlockEquipmentSystem(PublicSoldier.SoldierEffectUnlockEquipmentSystem.newInstance()
+                            .setUnlockEquipmentSystem(true)));
+        }
+        if (hasTechNode(10031)) {
+            info.addEffects(PublicSoldier.SoldierEffectInfo.newInstance()
+                    .setRollDiceGreatSuccessExtraReward(PublicSoldier.SoldierEffectRollDiceGreatSuccessExtraReward.newInstance()
+                            .setStatus(PublicSoldier.SoldierEffectStatus.Active)));
+        }
 
         if (this.bossAbilityId > 0) {
             var bossBuff = buildBuffProto(PublicSoldier.SoldierBuffType.AbilityBuff,
@@ -2043,7 +2423,25 @@ public class SoldierGame {
         for (var entry : chessList()) {
             deploy.addChess(toChessProto(entry));
         }
+        for (var eq : equipList()) {
+            deploy.addEquips(toEquipProto(eq));
+        }
         return deploy;
+    }
+
+    private PublicSoldier.SoldierCase buildEquipSyncCaseProto() {
+        var caseData = PublicSoldier.EquipSyncCaseData.newInstance();
+        for (var entry : itemUseOptions().entrySet()) {
+            if (entry.getValue() == null || entry.getValue().isEmpty()) continue;
+            var sel = PublicSoldier.SoldierItemSelect.newInstance().setTid(Integer.parseInt(entry.getKey()));
+            for (int tid : entry.getValue()) {
+                sel.addList(tid);
+            }
+            caseData.addItemSelects(sel);
+        }
+        return PublicSoldier.SoldierCase.newInstance()
+                .setId(this.equipSyncCaseId)
+                .setEquipSyncCase(caseData);
     }
 
     private PublicSoldier.SoldierNodeData nodeData() {
@@ -2070,6 +2468,7 @@ public class SoldierGame {
                 .setExp(this.shopExp)
                 .setLock(this.shopLocked)
                 .setFree(this.freeRefreshes)
+                .setTempFree(this.tempFreeRefreshes)
                 .setReRollPrice(SHOP_REFRESH_COST)
                 .setPurchaseExpPrice(SHOP_EXP_COST)
                 .addAllRarityUp(0, 0, 0, 0, 0);
@@ -2140,6 +2539,164 @@ public class SoldierGame {
         }
     }
 
+    private boolean isEquipmentUnlocked() {
+        var season = GameData.getSoldierSeasonDataTable().get(this.seasonId);
+        return season != null && season.getEquipTechId() > 0 && hasTechNode(season.getEquipTechId());
+    }
+
+    private int countEquipTid(int tid) {
+        int count = 0;
+        for (var eq : equipList()) {
+            if (eq.tid == tid) count++;
+        }
+        return count;
+    }
+
+    private EquipEntry findEquipByUid(int uid) {
+        for (var eq : equipList()) {
+            if (eq.uid == uid) return eq;
+        }
+        return null;
+    }
+
+    private EquipEntry findEquipAtSlot(int chessUid, int slot) {
+        for (var eq : equipList()) {
+            if (eq.chessUid == chessUid && eq.slot == slot) return eq;
+        }
+        return null;
+    }
+
+    private int firstEmptyEquipSlot(int chessUid) {
+        for (int slot = 1; slot <= 3; slot++) {
+            if (findEquipAtSlot(chessUid, slot) == null) {
+                return slot;
+            }
+        }
+        return 0;
+    }
+
+    private boolean hasExclusiveEquipConflict(int chessUid, int equipTid, EquipEntry ignored) {
+        var def = GameData.getSoldierEquipmentDataTable().get(equipTid);
+        if (def == null || !def.isIsWearExclusive()) {
+            return false;
+        }
+        for (var eq : equipList()) {
+            if (eq.chessUid == chessUid && eq != ignored && eq.tid == equipTid) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<Integer> getOrRollStoryEquipTids(int optionId, int count, int equipType) {
+        String key = String.valueOf(optionId);
+        var existing = storyPreviewEquips().get(key);
+        if (existing != null && !existing.isEmpty()) {
+            return existing;
+        }
+        var picked = pickEquipmentTidsByType(equipType, count, false);
+        storyPreviewEquips().put(key, picked);
+        return picked;
+    }
+
+    private List<Integer> pickEquipmentTidsByType(int equipType, int count, boolean distinct) {
+        var season = GameData.getSoldierSeasonDataTable().get(this.seasonId);
+        int groupId = season != null && season.getEquipGroupId() > 0 ? season.getEquipGroupId() : 1;
+        var pool = new ArrayList<Integer>();
+        for (var eqDef : GameData.getSoldierEquipmentDataTable()) {
+            if (eqDef.getGroupId() == groupId && eqDef.getEquipType() == equipType) {
+                pool.add(eqDef.getId());
+            }
+        }
+        var picked = new ArrayList<Integer>();
+        if (pool.isEmpty() || count <= 0) {
+            return picked;
+        }
+        if (distinct) {
+            Collections.shuffle(pool);
+            for (int i = 0; i < Math.min(count, pool.size()); i++) {
+                picked.add(pool.get(i));
+            }
+        } else {
+            for (int i = 0; i < count; i++) {
+                picked.add(Utils.randomElement(pool));
+            }
+        }
+        return picked;
+    }
+
+    private EquipEntry grantRandomEquipmentByType(int equipType, PlayerChangeInfo change) {
+        var tids = pickEquipmentTidsByType(equipType, 1, false);
+        return tids.isEmpty() ? null : grantEquipmentByTid(tids.getFirst(), change);
+    }
+
+    private EquipEntry grantEquipmentByTid(int tid, PlayerChangeInfo change) {
+        var def = GameData.getSoldierEquipmentDataTable().get(tid);
+        if (def == null) {
+            return null;
+        }
+        if (def.getHoldLimit() > 0 && countEquipTid(tid) >= def.getHoldLimit()) {
+            return null;
+        }
+        var eq = new EquipEntry();
+        eq.uid = this.nextEquipUid++;
+        eq.tid = tid;
+        eq.chessUid = 0;
+        eq.slot = 0;
+        equipList().add(eq);
+        unlockedEquipTids().add(tid);
+        if (change != null) {
+            addChessChange(change, PublicSoldier.SoldierTransform.newInstance().addEquipObtain(toEquipProto(eq)));
+        }
+        return eq;
+    }
+
+    private boolean grantSpecialItem(int tid, int qty, PlayerChangeInfo change) {
+        var def = GameData.getSoldierSpecialItemDataTable().get(tid);
+        if (def == null || qty <= 0) {
+            return false;
+        }
+        int cur = getItemCount(tid);
+        if (def.getHoldLimit() > 0 && cur >= def.getHoldLimit()) {
+            return false;
+        }
+        int added = def.getHoldLimit() > 0 ? Math.min(qty, def.getHoldLimit() - cur) : qty;
+        items().put(String.valueOf(tid), cur + added);
+        unlockedItemTids().add(tid);
+        if (change != null) {
+            change.add(PublicSoldier.SoldierItem.newInstance().setTid(tid).setQty(added));
+        }
+        return true;
+    }
+
+    private void grantRandomGoldStrategyCard(PlayerChangeInfo change) {
+        var season = GameData.getSoldierSeasonDataTable().get(this.seasonId);
+        int groupId = season != null ? season.getStrategyGroupId() : 101;
+        var pool = new ArrayList<SoldierStrategyCardDef>();
+        for (var card : GameData.getSoldierStrategyCardDataTable()) {
+            if (card.getGroupId() == groupId && card.getRarity() == 3
+                    && !strategyCards().contains(card.getId())
+                    && (card.getGradeLevelCond() == 0 || this.gradeChallengeId >= card.getGradeLevelCond())) {
+                pool.add(card);
+            }
+        }
+        if (pool.isEmpty()) {
+            return;
+        }
+        var cardDef = Utils.randomElement(pool);
+        strategyCards().add(cardDef.getId());
+        addBuffToChange(change, PublicSoldier.SoldierBuffType.CardBuff, cardDef.getId(), cardDef.getCardEffectId());
+        applyStrategyCardImmediate(cardDef, change, null);
+    }
+
+    public static PublicSoldier.SoldierEquip toEquipProto(EquipEntry entry) {
+        return PublicSoldier.SoldierEquip.newInstance()
+                .setUID(entry.uid)
+                .setTid(entry.tid)
+                .setChessUID(entry.chessUid)
+                .setSlot(entry.slot);
+    }
+
     public static PublicSoldier.SoldierChess toChessProto(ChessEntry entry) {
         return PublicSoldier.SoldierChess.newInstance()
                 .setUID(entry.uid)
@@ -2155,6 +2712,16 @@ public class SoldierGame {
         private int uid;
         private int tid;
         private int star;
+        private int slot;
+    }
+
+    @Getter
+    @Setter
+    @Entity(useDiscriminator = false)
+    public static class EquipEntry {
+        private int uid;
+        private int tid;
+        private int chessUid;
         private int slot;
     }
 }

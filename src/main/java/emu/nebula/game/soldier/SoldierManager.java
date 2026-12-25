@@ -12,7 +12,10 @@ import dev.morphia.annotations.Entity;
 import dev.morphia.annotations.Id;
 import emu.nebula.Nebula;
 import emu.nebula.data.GameData;
+import emu.nebula.data.resources.SoldierEndingPlanDef;
+import emu.nebula.data.resources.SoldierEquipmentDef;
 import emu.nebula.data.resources.SoldierGradeChallengeDef;
+import emu.nebula.data.resources.SoldierSpecialItemDef;
 import emu.nebula.data.resources.SoldierTotalRewardDef;
 import emu.nebula.database.GameDatabaseObject;
 import emu.nebula.game.inventory.ItemParamMap;
@@ -83,6 +86,9 @@ public class SoldierManager extends PlayerManager implements GameDatabaseObject 
             var state = new SeasonState();
             state.seasonId = id;
             state.unlockedTechNodes = new Bitset();
+            state.endingHandbook = new Bitset();
+            state.equipHandbook = new Bitset();
+            state.itemHandbook = new Bitset();
             state.newbies = new HashMap<>();
             state.completedChallenges = new HashSet<>();
             state.recentReports = new ArrayList<>();
@@ -115,6 +121,37 @@ public class SoldierManager extends PlayerManager implements GameDatabaseObject 
         return state != null && state.unlockedTechNodes != null && state.unlockedTechNodes.isSet(node.getNodeId());
     }
 
+    public synchronized boolean hasUnlockedEnding(int seasonId, int endingId) {
+        var def = GameData.getSoldierEndingPlanDataTable().get(endingId);
+        var state = seasons().get(seasonId);
+        return def != null && def.getIndex() > 0 && state != null
+                && state.endingHandbook != null && state.endingHandbook.isSet(def.getIndex());
+    }
+
+    public synchronized boolean isGradeLevelUnlocked(int seasonId, int requiredGradeLevel) {
+        var state = seasons().get(seasonId);
+        if (state == null) {
+            return false;
+        }
+        var cur = GameData.getSoldierGradeChallengeDataTable().get(state.curGradeChallengeId);
+        if (cur != null && cur.getGradeLevel() >= requiredGradeLevel) {
+            return true;
+        }
+        if (state.completedChallenges != null) {
+            for (int cid : state.completedChallenges) {
+                var def = GameData.getSoldierGradeChallengeDataTable().get(cid);
+                if (def != null && def.getGradeLevel() >= requiredGradeLevel) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static byte[] bitsetBytes(Bitset bitset) {
+        return bitset == null ? new Bitset().toByteArray() : bitset.toByteArray();
+    }
+
     public synchronized PublicSoldier.SoldierSeasonInfo getSeasonInfoProto(int seasonId) {
         int targetSeason = normalizeSeason(seasonId);
         var state = getOrCreateSeason(targetSeason);
@@ -126,7 +163,11 @@ public class SoldierManager extends PlayerManager implements GameDatabaseObject 
                 .setRewardExp(state.rewardExp)
                 .setCurGradeChallengeId(state.curGradeChallengeId)
                 .setCurGradeExp(state.curGradeExp)
-                .setCurRewardLv(state.curRewardLv);
+                .setCurRewardLv(state.curRewardLv)
+                .setTechTree(bitsetBytes(state.unlockedTechNodes))
+                .setEndingPlanHandbook(bitsetBytes(state.endingHandbook))
+                .setEquipmentHandbook(bitsetBytes(state.equipHandbook))
+                .setSpecialItemHandbook(bitsetBytes(state.itemHandbook));
 
         if (state.newbies != null) {
             for (var entry : state.newbies.entrySet()) {
@@ -382,7 +423,39 @@ public class SoldierManager extends PlayerManager implements GameDatabaseObject 
             seasonState.recentReports.removeLast();
         }
 
-        int endingId = victory ? 10102 : 10101;
+        int endingId = resolveEndingId(seasonState, run, victory);
+        if (seasonState.endingHandbook == null) {
+            seasonState.endingHandbook = new Bitset();
+        }
+        var endingDef = GameData.getSoldierEndingPlanDataTable().get(endingId);
+        if (endingDef != null && endingDef.getIndex() > 0) {
+            seasonState.endingHandbook.setBit(endingDef.getIndex());
+        }
+
+        if (seasonState.equipHandbook == null) {
+            seasonState.equipHandbook = new Bitset();
+        }
+        var newEquipIds = new ArrayList<Integer>();
+        for (int equipTid : run.getUnlockedEquipTids()) {
+            SoldierEquipmentDef eqDef = GameData.getSoldierEquipmentDataTable().get(equipTid);
+            if (eqDef != null && eqDef.getIndex() > 0 && !seasonState.equipHandbook.isSet(eqDef.getIndex())) {
+                seasonState.equipHandbook.setBit(eqDef.getIndex());
+                newEquipIds.add(equipTid);
+            }
+        }
+
+        if (seasonState.itemHandbook == null) {
+            seasonState.itemHandbook = new Bitset();
+        }
+        var newItemIds = new ArrayList<Integer>();
+        for (int itemTid : run.getUnlockedItemTids()) {
+            SoldierSpecialItemDef itemDef = GameData.getSoldierSpecialItemDataTable().get(itemTid);
+            if (itemDef != null && itemDef.getIndex() > 0 && !seasonState.itemHandbook.isSet(itemDef.getIndex())) {
+                seasonState.itemHandbook.setBit(itemDef.getIndex());
+                newItemIds.add(itemTid);
+            }
+        }
+
         var settle = PublicSoldier.SoldierSettleDataResp.newInstance()
                 .setResult(victory ? 1 : 0)
                 .setPassedNode(passed)
@@ -397,6 +470,12 @@ public class SoldierManager extends PlayerManager implements GameDatabaseObject 
                 .setCurGradeExp(seasonState.curGradeExp)
                 .setEndingId(endingId)
                 .setTotalCoinQty(run.getTotalCoinEarned());
+        for (int eqTid : newEquipIds) {
+            settle.addEquipmentHandbookIds(eqTid);
+        }
+        for (int itTid : newItemIds) {
+            settle.addSpecialItemHandbookIds(itTid);
+        }
         if (!change.isEmpty()) {
             settle.setChange(change.toProto());
         }
@@ -404,6 +483,40 @@ public class SoldierManager extends PlayerManager implements GameDatabaseObject 
         this.activeRun = null;
         this.save();
         return settle;
+    }
+
+    private int resolveEndingId(SeasonState state, SoldierGame run, boolean victory) {
+        var candidates = new ArrayList<SoldierEndingPlanDef>();
+        for (var def : GameData.getSoldierEndingPlanDataTable()) {
+            if (def.getSeasonId() == run.getSeasonId()) {
+                candidates.add(def);
+            }
+        }
+        candidates.sort(Comparator.comparingInt(SoldierEndingPlanDef::getPriorityOrder).reversed());
+        for (var def : candidates) {
+            if (matchesEndingCond(state, run, victory, def.getEndingCondition1(), def.getEndingParam1())
+                    && matchesEndingCond(state, run, victory, def.getEndingCondition2(), def.getEndingParam2())
+                    && matchesEndingCond(state, run, victory, def.getEndingCondition3(), def.getEndingParam3())) {
+                return def.getId();
+            }
+        }
+        return victory ? 10101 : 10102;
+    }
+
+    private boolean matchesEndingCond(SeasonState state, SoldierGame run, boolean victory,
+            int cond, List<Integer> param) {
+        if (cond == 0) {
+            return true;
+        }
+        return switch (cond) {
+            case 1 -> victory; // FinalBossDefeated
+            case 2 -> !victory; // FinalBossNotDefeated
+            case 3 -> param != null && !param.isEmpty() && run.getTotalCoinEarned() >= param.getFirst(); // GainCoin
+            case 4 -> param != null && !param.isEmpty() && run.getItemCount(param.getFirst()) > 0; // OwnedSpecialItem
+            case 5 -> param != null && !param.isEmpty() && run.hasEquipTid(param.getFirst()); // OwnedEquipment
+            case 6 -> param != null && !param.isEmpty() && hasUnlockedEnding(run.getSeasonId(), param.getFirst()); // UnlockEnding
+            default -> false;
+        };
     }
 
     public synchronized boolean stepOut() {
@@ -521,6 +634,9 @@ public class SoldierManager extends PlayerManager implements GameDatabaseObject 
         private int curGradeExp;
         private int score;
         private Bitset unlockedTechNodes;
+        private Bitset endingHandbook;
+        private Bitset equipHandbook;
+        private Bitset itemHandbook;
         private Map<Integer, Integer> newbies;
         private Set<Integer> completedChallenges;
         private List<BattleReportData> recentReports;

@@ -15,6 +15,9 @@ public class SoldierSeasonDef extends BaseDef {
     private int ChessGroupId;
     private int RewardGroupId;
     private int TechPointTid;
+    private int EquipGroupId;
+    private int SpecialItemGroupId;
+    private int EquipTechId;
 
     @Override
     public int getId() {

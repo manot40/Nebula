@@ -97,7 +97,6 @@ Adding an activity takes three steps: a `GameActivity` type, a case in `Activity
 | `Task` (11) | Works for item, level, clear-count and story missions (conditions 48, 49, 109, 110, 113, 124), which covers the enabled event; not yet tested with a client. Missions from other events that use other conditions don't progress: 39, 63, 71, 96, 98–100, 107, 108 and 111 need targets or triggers, and `QuestCondition` lacks 125–129, 135–145, 147–150, 152, 154–156, 168 and 169. |
 | `TowerDefense` (5) | Quests are built from completed *stage* IDs and always marked claimed. Missing `activity_tower_defense_story_reward_receive` (9113) and `activity_tower_defense_quest_reward_receive` (9116). |
 | `PenguinCard` (18) | `completedQuests` is never filled. Missing `activity_penguin_card_quest_reward_receive` (8404) and `activity_penguin_card_endless_level_save` (8416). |
-| `Soldier` (25) | Legacy 1.x activity, disabled. Missing `activity_soldier_quest_reward_receive` (1601), but `SoldierQuest` is empty. For the 2.0+ mode, see the [Soldier state doc](gameplay/soldier-game-implementation-state.md). |
 
 ### Other activity requests
 
@@ -118,7 +117,6 @@ Adding an activity takes three steps: a `GameActivity` type, a case in `Activity
 | Formations | Ownership of characters and discs isn't validated. | `game/formation/FormationManager.java` |
 | Profile | Friends see showcase characters at level 1 with the default skin. Duplicate characters and honors, and prefix/suffix title types, aren't checked. | `game/player/Player.java` |
 | Dorm | `dorm_learn` is acknowledged without saving anything. | `HandlerDormLearnReq.java` |
-| Soldier | Strategy node `10006` heals after victories only. | `SoldierGame.applyBattleHpResult()` |
 
 ---
 

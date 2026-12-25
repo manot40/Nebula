@@ -203,7 +203,6 @@ public class GameData {
     @Getter private static DataTable<SoldierSeasonDef> SoldierSeasonDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierNodePlanDef> SoldierNodePlanDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierCharacterDef> SoldierCharacterDataTable = new DataTable<>();
-    @Getter private static DataTable<SoldierStarterCardDef> SoldierStarterCardDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierFloorDef> SoldierFloorDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierShopPoolDef> SoldierShopPoolDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierShopLevelDef> SoldierShopLevelDataTable = new DataTable<>();
@@ -211,7 +210,6 @@ public class GameData {
     @Getter private static DataTable<SoldierEventBattlePoolDef> SoldierEventBattlePoolDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierStrategyCardDef> SoldierStrategyCardDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierCardEffectDef> SoldierCardEffectDataTable = new DataTable<>();
-    @Getter private static DataTable<SoldierBuffDef> SoldierBuffDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierBossTemplateDef> SoldierBossTemplateDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierTechNodeDef> SoldierTechNodeDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierTotalRewardDef> SoldierTotalRewardDataTable = new DataTable<>();
@@ -220,8 +218,9 @@ public class GameData {
     @Getter private static DataTable<SoldierStoryPersonalityOptionDef> SoldierStoryPersonalityOptionDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierStoryResultDef> SoldierStoryResultDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierStoryRewardDef> SoldierStoryRewardDataTable = new DataTable<>();
-    @Getter private static DataTable<SoldierStoryTypeDef> SoldierStoryTypeDataTable = new DataTable<>();
     @Getter private static DataTable<SoldierEndingPlanDef> SoldierEndingPlanDataTable = new DataTable<>();
+    @Getter private static DataTable<SoldierEquipmentDef> SoldierEquipmentDataTable = new DataTable<>();
+    @Getter private static DataTable<SoldierSpecialItemDef> SoldierSpecialItemDataTable = new DataTable<>();
     
     // Activity: Trials
     @Getter private static DataTable<TrialControlDef> TrialControlDataTable = new DataTable<>();
