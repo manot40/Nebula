@@ -131,6 +131,11 @@ def main() -> int:
     if exact_file.is_file():
         defs = extract_definitions(exact_file, args.message)
         print(f"// File: {exact_file.relative_to(repo_root())}")
+        if not defs:
+            if args.message:
+                print(f"// (no messages/enums matching '{args.message}' in this file)")
+            else:
+                print("// (empty wrapper: no messages/enums defined in this file; RPC likely reuses Public.* types such as UI32, Nil, ChangeInfo)")
         for _, _, block in defs:
             print(block)
             print()
@@ -139,13 +144,22 @@ def main() -> int:
     # Otherwise search by file stem substring first, then message name across files
     stem_matches = [f for f in files if q.lower() in f.stem.lower()]
     if stem_matches:
+        printed_any = False
         for f in stem_matches:
             defs = extract_definitions(f, args.message)
             if defs:
+                printed_any = True
                 print(f"// File: {f.relative_to(repo_root())}")
                 for _, _, block in defs:
                     print(block)
                     print()
+        if not printed_any:
+            for f in stem_matches:
+                print(f"// File: {f.relative_to(repo_root())}")
+                if args.message:
+                    print(f"// (no messages/enums matching '{args.message}' in this file)")
+                else:
+                    print("// (empty wrapper: no messages/enums defined in this file; RPC likely reuses Public.* types such as UI32, Nil, ChangeInfo)")
         return 0
 
     found = False

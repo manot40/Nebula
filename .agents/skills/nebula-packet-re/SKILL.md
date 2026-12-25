@@ -37,7 +37,7 @@ python .agents/skills/nebula-packet-re/scripts/inspect_proto.py StarTowerBuildGe
 python .agents/skills/nebula-packet-re/scripts/inspect_proto.py AchievementRewardReq
 
 # Search across Public.java for a specific message or enum without loading 100k lines
-python .agents/skills/nebula-packet-re/scripts/inspect_proto.py Public --message UInt32
+python .agents/skills/nebula-packet-re/scripts/inspect_proto.py Public --message UI32
 ```
 
 ---
