@@ -44,3 +44,9 @@ When `audit_custom_params.py` identifies a missing entry:
    ```bash
    bash ./gradlew injectGitHash compileJava
    ```
+
+---
+
+## Event Mission Targets (`gen_activity_task_params.py`)
+
+`ActivityTask.json` omits which level, story or item a mission targets. Run [gen_activity_task_params.py](./scripts/gen_activity_task_params.py) after a client data update to regenerate `src/main/resources/defs/ActivityTaskParam.json` from the zh_CN text, and check the missions it prints as unmatched. Missions without an entry never progress.

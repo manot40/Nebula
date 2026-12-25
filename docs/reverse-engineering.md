@@ -4,6 +4,7 @@ Nebula is a game server reimplementation. This guide explains how reverse-engine
 
 > [!NOTE]
 > Repeatable data-extraction, schema-auditing, and reverse-engineering workflows are automated via workspace Agent Skills under `.agents/skills/`:
+> - [`nebula-client-extraction`](../.agents/skills/nebula-client-extraction/SKILL.md) — Decode current tables, translations, and Lua scripts from an installed game client.
 > - [`nebula-data-extraction`](../.agents/skills/nebula-data-extraction/SKILL.md) — Query `resources/bin/` & `resources/language/`, scaffold `*Def.java` + `GameData`, and audit schema drift.
 > - [`nebula-custom-params`](../.agents/skills/nebula-custom-params/SKILL.md) — Audit and generate stubs for `src/main/resources/defs/*.json` (`AchievementParam`, `DormQuestParam`, `StarTowerQuestParam`) and `PlayerErrorCode`.
 > - [`nebula-packet-re`](../.agents/skills/nebula-packet-re/SKILL.md) — Audit unimplemented `NetMsgId` opcodes, extract Quickbuf `.proto` schemas, decode `AgentZoneHandler` hex packet logs, and search client dumps.
