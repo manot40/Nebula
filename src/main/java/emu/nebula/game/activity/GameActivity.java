@@ -58,6 +58,13 @@ public abstract class GameActivity {
     }
     
     /**
+     * Called when the player does something that can progress a quest
+     */
+    public void trigger(int condition, int progress, int param1, int param2) {
+        
+    }
+    
+    /**
      * Called once when the activity is no longer active, right before its data is deleted
      */
     public void onEnd() {

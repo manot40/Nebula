@@ -10,6 +10,7 @@ import emu.nebula.data.resources.ActivityDef;
 import emu.nebula.game.activity.ActivityManager;
 import emu.nebula.game.activity.GameActivity;
 import emu.nebula.game.player.PlayerChangeInfo;
+import emu.nebula.game.quest.QuestCondition;
 import emu.nebula.proto.ActivityDetail.ActivityMsg;
 import emu.nebula.proto.ActivityStorySettleOuterClass.ActivityStorySettle;
 import emu.nebula.proto.Public.ActivityStory;
@@ -106,6 +107,9 @@ public class StoryActivity extends GameActivity {
             if (!this.getPlayer().getStoryManager().hasArchiveStory(this.getChapterId(), story.getId())) {
                 this.getPlayer().getInventory().addItems(story.getRewards(), change);
             }
+            
+            // Quest triggers
+            this.getPlayer().trigger(QuestCondition.ActivityStoryReadStory, 1, story.getId());
         }
         
         // Add evidences

@@ -47,6 +47,8 @@ import emu.nebula.proto.Public.*;
 import emu.nebula.util.ResetCycle;
 import emu.nebula.util.Utils;
 import emu.nebula.util.ints.String2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 
 import lombok.Getter;
 
@@ -88,6 +90,7 @@ public class Player implements GameDatabaseObject {
     private int exp;
     private int energy;
     private long energyLastUpdate;
+    private int energyBuyCount;
    
     private int signInIndex;
     
@@ -96,6 +99,7 @@ public class Player implements GameDatabaseObject {
     private long createTime;
     private String2IntMap monthlyCardExpireDays;
     private String2IntMap monthlyCardLastRewardDays;
+    private Int2IntMap newbieInfo;
     
     // Managers
     private final transient CharacterStorage characters;
@@ -175,6 +179,7 @@ public class Player implements GameDatabaseObject {
         this.energyLastUpdate = this.createTime;
         this.monthlyCardExpireDays = new String2IntMap();
         this.monthlyCardLastRewardDays = new String2IntMap();
+        this.newbieInfo = new Int2IntOpenHashMap();
         
         // Setup inventory
         this.inventory = new Inventory(this);
@@ -515,8 +520,17 @@ public class Player implements GameDatabaseObject {
         return true;
     }
     
+    public void setEnergyBuyCount(int count) {
+        this.energyBuyCount = count;
+        Nebula.getGameDatabase().update(this, this.getUid(), "energyBuyCount", this.energyBuyCount);
+    }
+
     public void setNewbieInfo(int groupId, int stepId) {
-        // TODO 
+        if (this.newbieInfo == null) {
+            this.newbieInfo = new Int2IntOpenHashMap();
+        }
+        this.newbieInfo.put(groupId, stepId);
+        Nebula.getGameDatabase().update(this, this.getUid(), "newbieInfo." + groupId, stepId);
     }
     
     public int getMaxExp() {
@@ -766,6 +780,11 @@ public class Player implements GameDatabaseObject {
         // Reset daily trace hunt items
         this.getTraceHuntManager().resetDailyQuota();
         
+        // Reset daily energy buy count
+        if (this.energyBuyCount != 0) {
+            this.setEnergyBuyCount(0);
+        }
+        
         // Reset dorm dailies
         this.getDormManager().resetDailies();
         
@@ -803,6 +822,11 @@ public class Player implements GameDatabaseObject {
         this.getQuestManager().trigger(condition, progress, param1, param2);
         this.getBattlePassManager().getBattlePass().trigger(condition, progress, param1, param2);
         this.getAchievementManager().trigger(condition, progress, param1, param2);
+        
+        // Activities are initialized last
+        if (this.loaded) {
+            this.getActivityManager().trigger(condition, progress, param1, param2);
+        }
     }
     
     public void trigger(QuestCondition condition, int progress) {
@@ -884,6 +908,11 @@ public class Player implements GameDatabaseObject {
         if (this.monthlyCardLastRewardDays == null) {
             this.monthlyCardLastRewardDays = new String2IntMap();
             Nebula.getGameDatabase().update(this, this.getUid(), "monthlyCardLastRewardDays", this.monthlyCardLastRewardDays);
+        }
+
+        if (this.newbieInfo == null) {
+            this.newbieInfo = new Int2IntOpenHashMap();
+            Nebula.getGameDatabase().update(this, this.getUid(), "newbieInfo", this.newbieInfo);
         }
         
         // Players should not have character honor titles in their honor list
@@ -1240,7 +1269,9 @@ public class Player implements GameDatabaseObject {
             .setCur(this.getLevel())
             .setLastExp(this.getExp());
         
-        proto.getMutableEnergy().setEnergy(this.getEnergyProto());
+        proto.getMutableEnergy()
+            .setEnergy(this.getEnergyProto())
+            .setCount(this.getEnergyBuyCount());
         
         // Add characters/discs/res/items
         for (var character : getCharacters().getCharacterCollection()) {
@@ -1323,16 +1354,18 @@ public class Player implements GameDatabaseObject {
             }
         }
         
-        // Force complete tutorials
-        for (var guide : GameData.getGuideGroupDataTable()) {
-            var info = NewbieInfo.newInstance()
-                    .setGroupId(guide.getId())
-                    .setStepId(-1);
-            
-            acc.addNewbies(info);
+        // Send persisted tutorial progress
+        for (var entry : this.getNewbieInfo().int2IntEntrySet()) {
+            acc.addNewbies(NewbieInfo.newInstance()
+                    .setGroupId(entry.getIntKey())
+                    .setStepId(entry.getIntValue()));
         }
-        
-        acc.addNewbies(NewbieInfo.newInstance().setGroupId(GameConstants.INTRO_GUIDE_ID).setStepId(-1));
+
+        if (!this.getNewbieInfo().containsKey(GameConstants.INTRO_GUIDE_ID)) {
+            acc.addNewbies(NewbieInfo.newInstance()
+                    .setGroupId(GameConstants.INTRO_GUIDE_ID)
+                    .setStepId(-1));
+        }
         
         // Story
         this.getStoryManager().encodePlayerInfo(proto);

@@ -15,6 +15,7 @@ import emu.nebula.game.activity.type.StoryActivity.ActivityStoryInfo;
 import emu.nebula.game.player.Player;
 import emu.nebula.game.player.PlayerChangeInfo;
 import emu.nebula.game.player.PlayerManager;
+import emu.nebula.game.quest.QuestCondition;
 import emu.nebula.net.NetMsgId;
 import emu.nebula.proto.ActivityStorySettleOuterClass.ActivityStorySettle;
 import emu.nebula.proto.PlayerData.PlayerInfo;
@@ -115,6 +116,7 @@ public class StoryManager extends PlayerManager implements GameDatabaseObject {
             
             // Trigger any achievement/quests
             this.getPlayer().trigger(AchievementCondition.StoryClear, 1, id, 0);
+            this.getPlayer().trigger(QuestCondition.StoryClear, 1, id);
             
             // Save to db
             Nebula.getGameDatabase().addToSet(this, this.getPlayerUid(), "completedStories", id);

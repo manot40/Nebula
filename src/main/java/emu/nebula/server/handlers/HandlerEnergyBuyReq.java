@@ -25,7 +25,7 @@ public class HandlerEnergyBuyReq extends NetHandler {
         // Build response
         var rsp = EnergyBuyResp.newInstance()
                 .setChange(change.toProto())
-                .setCount(0); // TODO max energy buy count per day
+                .setCount(session.getPlayer().getEnergyBuyCount());
         
         // Encode and send
         return session.encodeMsg(NetMsgId.energy_buy_succeed_ack, rsp);

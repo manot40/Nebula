@@ -931,26 +931,45 @@ public class Inventory extends PlayerManager implements GameDatabaseObject {
     
     public PlayerChangeInfo buyEnergy(int count) {
         // Validate count
-        if (count <= 0 || count > 6) {
+        if (count <= 0) {
             return null;
         }
-        
+
+        int bought = this.getPlayer().getEnergyBuyCount();
+        var costs = new ItemParamMap();
+        int totalEnergy = 0;
+
+        for (int i = 1; i <= count; i++) {
+            var def = GameData.getEnergyBuyDataTable().get(bought + i);
+            if (def == null) {
+                return null;
+            }
+
+            costs.add(def.getCurrencyItemId(), def.getCurrencyItemQty());
+            totalEnergy += def.getEnergyValue();
+        }
+
+        // Verify player can afford every cost entry
+        for (var entry : costs.entries()) {
+            if (!this.hasItem(entry.getIntKey(), entry.getIntValue())) {
+                return null;
+            }
+        }
+
         // Create change info
         var change = new PlayerChangeInfo();
-        
-        // Make sure we have the gems
-        int cost = 30 * count;
-        
-        if (!this.hasItem(GameConstants.ENERGY_BUY_ITEM_ID, cost)) {
-            return change;
+
+        // Remove currency
+        for (var entry : costs.entries()) {
+            this.removeItem(entry.getIntKey(), entry.getIntValue(), change);
         }
-        
-        // Remove gems
-        this.removeItem(GameConstants.ENERGY_BUY_ITEM_ID, cost, change);
-        
+
         // Add energy
-        this.getPlayer().addEnergy(60 * count, change);
-        
+        this.getPlayer().addEnergy(totalEnergy, change);
+
+        // Update daily purchase count
+        this.getPlayer().setEnergyBuyCount(bought + count);
+
         // Success
         return change;
     }

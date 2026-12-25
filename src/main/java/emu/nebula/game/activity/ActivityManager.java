@@ -161,6 +161,12 @@ public class ActivityManager extends PlayerManager implements GameDatabaseObject
         }
     }
 
+    public void trigger(int condition, int progress, int param1, int param2) {
+        for (var activity : this.getActivities().values()) {
+            activity.trigger(condition, progress, param1, param2);
+        }
+    }
+
     /**
      * Daily reset hook, called once per player when the server day rolls over.
      */

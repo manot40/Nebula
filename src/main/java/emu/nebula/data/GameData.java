@@ -55,6 +55,7 @@ public class GameData {
     @Getter private static DataTable<HonorDef> HonorDataTable = new DataTable<>();
     @Getter private static DataTable<HonorLevelDef> HonorLevelDataTable = new DataTable<>();
     @Getter private static DataTable<DropDef> DropDataTable = new DataTable<>();
+    @Getter private static DataTable<EnergyBuyDef> EnergyBuyDataTable = new DataTable<>();
     
     // ===== Shops =====
     @Getter private static DataTable<MallMonthlyCardDef> MallMonthlyCardDataTable = new DataTable<>();
@@ -260,4 +261,9 @@ public class GameData {
     @Getter private static DataTable<TravelerDuelHotValueRewardsDef> TravelerDuelHotValueRewardsDataTable = new DataTable<>();
     @Getter private static DataTable<TravelerDuelIdleRewardsDef> TravelerDuelIdleRewardsDataTable = new DataTable<>();
     @Getter private static DataTable<TravelerDuelTargetDef> TravelerDuelTargetDataTable = new DataTable<>();
+
+    // ===== Guide Missions =====
+    @Getter private static DataTable<GuideMissionChapterDef> GuideMissionChapterDataTable = new DataTable<>();
+    @Getter private static DataTable<GuideMissionQuestGroupDef> GuideMissionQuestGroupDataTable = new DataTable<>();
+    @Getter private static DataTable<GuideMissionQuestDef> GuideMissionQuestDataTable = new DataTable<>();
 }

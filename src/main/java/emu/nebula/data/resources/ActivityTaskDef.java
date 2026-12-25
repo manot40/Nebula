@@ -4,6 +4,7 @@ import emu.nebula.data.BaseDef;
 import emu.nebula.data.ResourceType;
 import emu.nebula.game.inventory.ItemParamMap;
 import lombok.Getter;
+import lombok.Setter;
 
 @Getter
 @ResourceType(name = "ActivityTask.json")
@@ -20,6 +21,9 @@ public class ActivityTaskDef extends BaseDef {
     private int Qty2;
     
     private transient ItemParamMap rewards;
+    
+    // Set by ActivityTaskParamDef, 0 if the target of this task is unknown
+    @Setter private transient int param;
     
     @Override
     public int getId() {

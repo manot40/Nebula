@@ -13,7 +13,6 @@ public class HandlerPlayerLearnReq extends NetHandler {
     public byte[] handle(GameSession session, byte[] message) throws Exception {
         var req = NewbieInfo.parseFrom(message);
         
-        // TODO set newbie info
         session.getPlayer().setNewbieInfo(req.getGroupId(), req.getStepId());
         
         return session.encodeMsg(NetMsgId.player_learn_succeed_ack);

@@ -104,6 +104,12 @@ public class LevelsActivity extends GameActivity {
             
             // Quest triggers
             this.getPlayer().trigger(QuestCondition.BattleTotal, 1);
+            this.getPlayer().trigger(QuestCondition.ActivityTypeLevelPassedSpecificIdTotal, 1, this.getId());
+            this.getPlayer().trigger(QuestCondition.ActivityTypeLevelPassedWithSpecificIdAndLevelId, 1, this.getLevel().getId());
+            
+            if (star >= 3) {
+                this.getPlayer().trigger(QuestCondition.ActivityTypeLevel3StarPassedWithSpecificIdAndLevelId, 1, this.getLevel().getId());
+            }
         }
         
         // Set extra data
@@ -163,6 +169,7 @@ public class LevelsActivity extends GameActivity {
         
         // Quest triggers
         this.getPlayer().trigger(QuestCondition.BattleTotal, count);
+        this.getPlayer().trigger(QuestCondition.ActivityTypeLevelPassedSpecificIdTotal, count, this.getId());
         
         // Success
         return change.setSuccess(true);

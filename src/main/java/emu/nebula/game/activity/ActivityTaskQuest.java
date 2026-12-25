@@ -2,7 +2,9 @@ package emu.nebula.game.activity;
 
 import dev.morphia.annotations.Entity;
 
+import emu.nebula.data.GameData;
 import emu.nebula.data.resources.ActivityTaskDef;
+import emu.nebula.proto.Public.ActivityQuest;
 import emu.nebula.proto.Public.Quest;
 import emu.nebula.proto.Public.QuestProgress;
 
@@ -41,6 +43,10 @@ public class ActivityTaskQuest {
         return this.curProgress >= this.maxProgress;
     }
     
+    public boolean canClaim() {
+        return this.isComplete() && !this.isClaimed();
+    }
+    
     private int getStatus() {
         if (this.isClaimed()) {
             return 2;
@@ -51,7 +57,7 @@ public class ActivityTaskQuest {
         return 0;
     }
 
-    public boolean trigger(int condition, int progress, int param1, int param2) {
+    public boolean trigger(int condition, int progress, int param1) {
         // Sanity check
         if (this.isComplete()) {
             return false;
@@ -62,7 +68,12 @@ public class ActivityTaskQuest {
             return false;
         }
         
-        // Check quest param TODO
+        // Check quest param. Tasks without a known target can't progress, or else any level would complete them
+        var data = GameData.getActivityTaskDataTable().get(this.getId());
+        
+        if (data == null || data.getParam() == 0 || data.getParam() != param1) {
+            return false;
+        }
         
         // Get new progress
         int newProgress = Math.min(this.curProgress + progress, this.maxProgress);
@@ -84,6 +95,20 @@ public class ActivityTaskQuest {
                 .setMax(this.getMaxProgress());
         
         var proto = Quest.newInstance()
+                .setId(this.getId())
+                .setStatus(this.getStatus())
+                .addProgress(progress);
+        
+        return proto;
+    }
+    
+    public ActivityQuest toActivityQuestProto(int activityId) {
+        var progress = QuestProgress.newInstance()
+                .setCur(this.getCurProgress())
+                .setMax(this.getMaxProgress());
+        
+        var proto = ActivityQuest.newInstance()
+                .setActivityId(activityId)
                 .setId(this.getId())
                 .setStatus(this.getStatus())
                 .addProgress(progress);

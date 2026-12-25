@@ -144,6 +144,13 @@ public class Nebula {
     public static Logger getLogger() {
         return log;
     }
+
+    static void initForTest(Config testConfig, DatabaseManager db, GameContext context) {
+        Nebula.config = testConfig;
+        Nebula.accountDatabase = db;
+        Nebula.gameDatabase = db;
+        Nebula.gameContext = context;
+    }
     
     // Database
 

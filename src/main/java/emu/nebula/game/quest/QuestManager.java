@@ -2,6 +2,7 @@ package emu.nebula.game.quest;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -10,6 +11,7 @@ import dev.morphia.annotations.Id;
 import emu.nebula.GameConstants;
 import emu.nebula.Nebula;
 import emu.nebula.data.GameData;
+import emu.nebula.data.resources.GuideMissionChapterDef;
 import emu.nebula.data.resources.StarTowerBookEventRewardDef;
 import emu.nebula.data.resources.WorldClassDef;
 import emu.nebula.database.GameDatabaseObject;
@@ -18,9 +20,14 @@ import emu.nebula.game.player.Player;
 import emu.nebula.game.player.PlayerChangeInfo;
 import emu.nebula.game.player.PlayerManager;
 import emu.nebula.net.NetMsgId;
+import emu.nebula.proto.GuideMissionInfoOuterClass.GuideMissionChapter;
+import emu.nebula.proto.GuideMissionInfoOuterClass.GuideMissionInfo;
 import emu.nebula.proto.PlayerData.PlayerInfo;
+import emu.nebula.proto.Public.QuestState;
 import emu.nebula.util.Bitset;
 
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
@@ -63,6 +70,7 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
         
         this.initStarTowerQuests();
         this.initStarTowerBookEventQuests();
+        this.initGuideMissionQuests();
         
         this.resetDailyQuests(true);
         
@@ -174,6 +182,8 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
     }
 
     public synchronized void trigger(int condition, int progress, int param1, int param2) {
+        boolean guideMissionClaimable = false;
+
         // TODO optimize so we dont loop through every quest
         for (var entry : getList().entrySet()) {
             // Get quest from entry
@@ -202,6 +212,13 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
                 if (!quest.addProgress(progress)) {
                     continue;
                 }
+            } else if (quest.getType() == QuestType.GuideMission
+                    && quest.getCond() == 71
+                    && condition == QuestCondition.LoginTotal.getValue()) {
+                // GuideMission uses condition 71 for daily login
+                if (!quest.addProgress(progress)) {
+                    continue;
+                }
             } else {
                 // Now we try to trigger regular daily/weekly quests
                 boolean result = quest.trigger(condition, progress, param1, param2);
@@ -214,9 +231,17 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
             
             // Sync quest with player client
             this.syncQuest(quest);
+
+            if (quest.getType() == QuestType.GuideMission && quest.canClaim()) {
+                guideMissionClaimable = true;
+            }
             
             // Update in database
             Nebula.getGameDatabase().update(this, this.getUid(), "list." + entry.getKey(), quest);
+        }
+
+        if (guideMissionClaimable) {
+            this.syncGuideMissionState(true);
         }
     }
     
@@ -877,6 +902,10 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
             if (this.initStarTowerBookEventQuests()) {
                 changed = true;
             }
+
+            if (this.initGuideMissionQuests()) {
+                changed = true;
+            }
             
             if (changed) {
                 shouldSave = true;
@@ -889,6 +918,160 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
         }
     }
     
+    // Guide Missions
+
+    /**
+     * Adds any missing guide mission quests and syncs completed stories retroactively.
+     */
+    public synchronized boolean initGuideMissionQuests() {
+        boolean changed = false;
+
+        for (var data : GameData.getGuideMissionQuestDataTable()) {
+            var quest = this.getList().get(data.getQuestKey());
+
+            if (quest == null) {
+                quest = this.addQuest(new GameQuest(data));
+                changed = true;
+            } else if (quest.refreshData(data)) {
+                changed = true;
+            }
+
+            if (!quest.isComplete()
+                    && quest.getCond() == QuestCondition.StoryClear.getValue()
+                    && this.getPlayer().getStoryManager() != null
+                    && this.getPlayer().getStoryManager().getCompletedStories().contains(quest.getParam())) {
+                if (quest.setProgress(quest.getMaxProgress())) {
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    private boolean hasClaimableGuideMission() {
+        for (var data : GameData.getGuideMissionQuestDataTable()) {
+            var quest = this.getList().get(data.getQuestKey());
+            if (quest != null && quest.canClaim()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void syncGuideMissionState(boolean hasNew) {
+        if (!getPlayer().hasSession()) {
+            return;
+        }
+
+        getPlayer().addNextPackage(
+            NetMsgId.guide_mission_state_notify,
+            QuestState.newInstance()
+                .setTypeValue(QuestType.GuideMission)
+                .setNew(hasNew)
+        );
+    }
+
+    public synchronized GuideMissionInfo getGuideMissionInfoProto() {
+        if (this.initGuideMissionQuests()) {
+            this.save();
+        }
+
+        var info = GuideMissionInfo.newInstance();
+        var chapters = new ArrayList<GuideMissionChapterDef>(GameData.getGuideMissionChapterDataTable().values());
+        chapters.sort(Comparator.comparingInt(GuideMissionChapterDef::getId));
+
+        var chapterProtos = new Int2ObjectOpenHashMap<GuideMissionChapter>(chapters.size());
+        var chapterCounts = new Int2IntOpenHashMap(chapters.size());
+        var chapterClaimed = new Int2IntOpenHashMap(chapters.size());
+
+        for (var chapter : chapters) {
+            chapterProtos.put(chapter.getId(), GuideMissionChapter.newInstance()
+                    .setId(chapter.getId())
+                    .setUnlockTime(chapter.getUnlockTimestamp()));
+        }
+
+        for (var data : GameData.getGuideMissionQuestDataTable()) {
+            var group = GameData.getGuideMissionQuestGroupDataTable().get(data.getGroupId());
+            if (group == null) {
+                continue;
+            }
+
+            var chapterProto = chapterProtos.get(group.getChapterId());
+            var quest = this.getList().get(data.getQuestKey());
+            if (chapterProto == null || quest == null) {
+                continue;
+            }
+
+            chapterProto.getMutableQuests().addList(quest.toProto());
+            chapterCounts.addTo(group.getChapterId(), 1);
+            if (quest.isClaimed()) {
+                chapterClaimed.addTo(group.getChapterId(), 1);
+            }
+        }
+
+        for (var chapter : chapters) {
+            int id = chapter.getId();
+            int count = chapterCounts.get(id);
+            var chapterProto = chapterProtos.get(id);
+            chapterProto.setDone(count > 0 && chapterClaimed.get(id) == count);
+            info.addChapters(chapterProto);
+        }
+
+        return info;
+    }
+
+    public PlayerChangeInfo claimGuideMissionReward(int questId, boolean group) {
+        var targetDef = GameData.getGuideMissionQuestDataTable().get(questId);
+        if (targetDef == null) {
+            return null;
+        }
+
+        var rewards = new ItemParamMap();
+
+        synchronized (this) {
+            if (group) {
+                boolean claimed = false;
+
+                for (var def : GameData.getGuideMissionQuestDataTable()) {
+                    if (def.getGroupId() != targetDef.getGroupId()) {
+                        continue;
+                    }
+
+                    var quest = this.getList().get(def.getQuestKey());
+                    if (quest == null || !quest.canClaim()) {
+                        continue;
+                    }
+
+                    quest.setClaimed(true);
+                    rewards.add(def.getRewards());
+                    this.syncQuest(quest);
+                    claimed = true;
+                }
+
+                if (!claimed) {
+                    return null;
+                }
+
+                this.save();
+            } else {
+                var quest = this.getList().get(targetDef.getQuestKey());
+                if (quest == null || !quest.canClaim()) {
+                    return null;
+                }
+
+                quest.setClaimed(true);
+                rewards.add(targetDef.getRewards());
+                this.syncQuest(quest);
+                this.saveQuest(quest);
+            }
+
+            this.syncGuideMissionState(this.hasClaimableGuideMission());
+        }
+
+        return this.getPlayer().getInventory().addItems(rewards);
+    }
+
     /**
      * Persists a single quest to the database
      */

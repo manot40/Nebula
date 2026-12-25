@@ -10,6 +10,7 @@ import lombok.Getter;
 public class ActivityTaskGroupDef extends BaseDef {
     private int Id;
     private int ActivityId;
+    private int TaskTabType;
     
     private int Reward1;
     private int RewardQty1;

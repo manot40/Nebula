@@ -20,14 +20,7 @@ Request names below omit the `_req` suffix.
 
 ## 1. Start here
 
-These affect everyday features and are small compared with a new game mode.
-
-| Gap | Evidence | What's needed |
-| :--- | :--- | :--- |
-| **Energy purchase price and count** | `Inventory.buyEnergy()` charges a flat 30 per purchase, but `EnergyBuy.json` lists 30 for entries 1–3 and 90 for entries 4–6. `HandlerEnergyBuyReq` always reports a count of 0. | Load `EnergyBuy`, then store a daily purchase count and reset it. Confirmed in the 2.3.0 client Lua: `Id` is the nth purchase of the day (limit 6), one request can buy several, and `Count` means purchases used today, both in the response and in the login energy data. |
-| **Energy purchase without enough currency** | `buyEnergy()` returns an empty change instead of `null`, so the handler sends a success ack. | Return a failure. |
-| **Tutorial step isn't saved** | `Player.setNewbieInfo()` is empty. | Persist group and step IDs, and return them at login. |
-| **Guide missions are empty** | `guide_mission_info` returns an empty message, and `guide_mission_quest_reward_receive` (8422) is missing. `GuideMissionQuest` has 112 rows. | Load the tables, track progress, add claiming. In the 2.3.0 client, the claim request sends a real `QuestId`; `Group = true` means claim every completed quest in that quest's group. `QuestType` also lacks `GuideMission` (16). |
+All initial quick-win items (energy purchase pricing/count/insufficient currency, tutorial `NewbieInfo` persistence, and guide missions) have been implemented. Pick next work from the sections below.
 
 ---
 
@@ -39,7 +32,6 @@ These affect everyday features and are small compared with a new game mode.
 | :--- | :--- | :--- |
 | Tour guide quests | `quest_tour_guide_reward_receive` (4201), `quest_tour_guide_group_reward_receive` (4216) | `TourGuideQuest`, `TourGuideQuestGroup` |
 | Assist quests | `quest_assist_reward_receive` (4225), `quest_assist_group_reward_receive` (4228) | `AssistQuest`, `AssistQuestGroup` |
-| Guide missions | `guide_mission_quest_reward_receive` (8422) | `GuideMissionQuest`, `GuideMissionQuestGroup`, `GuideMissionChapter` |
 | Dictionary | `dictionary_reward_receive` (4207) | `DictionaryEntry` (already loaded) |
 | World class | `player_world_class_advance` (1051) | `WorldClass`, `DemonAdvance` |
 | Energy | `energy_extract` (8004) | — |
@@ -154,9 +146,22 @@ The client tables lack these values, so they live in `src/main/resources/defs/`.
 
 ## 6. Keeping this page current
 
-Run these from the repo root. The table and parameter audits need a populated `resources/`.
+### Parity verification workflow
+
+Verify each gap offline across three layers before closing its entry:
+
+1. **Client Lua + Proto contract** — Use `ClientExtract.java` (`lua-find` / `lua-extract`) from [`nebula-client-extraction`](../.agents/skills/nebula-client-extraction/SKILL.md) and `.agents/skills/nebula-packet-re/scripts/inspect_proto.py` to confirm whether the client sends the opcode, exact request/response fields, error codes, notifies, and JSON table quirks before implementing.
+2. **Automated packet & persistence tests** — Run JUnit 5 tests organized by system/package under `src/test/java/emu/nebula/game/<system>/` (e.g. `EnergyBuyTest`, `PlayerLearnTest`, `GuideMissionTest`), powered by `PacketTestHarness` (in-memory MongoDB + real `AgentZoneHandler` dispatch + `./resources/bin`). Cover happy paths, error/edge cases, `ChangeInfo`/notifies, and relog persistence (`client.relog()`). Tests skip cleanly if `./resources/bin` is not populated.
+   ```bash
+   # Use JDK 21 if a newer JDK is on PATH
+   ./gradlew test
+   ```
+3. **Static repo audits** — Run the build and audit scripts below from the repo root. The table and parameter audits need a populated `resources/`.
 
 ```bash
+# Compile & run offline parity tests
+./gradlew test
+
 # Section 2 and 3: unhandled requests
 python .agents/skills/nebula-packet-re/scripts/audit_opcodes.py --missing
 
