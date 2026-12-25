@@ -20,7 +20,10 @@ import emu.nebula.util.Utils;
 import emu.nebula.util.ints.String2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntCollection;
+import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import lombok.Getter;
@@ -971,6 +974,66 @@ public class Inventory extends PlayerManager implements GameDatabaseObject {
         this.getPlayer().setEnergyBuyCount(bought + count);
 
         // Success
+        return change;
+    }
+
+    public PlayerChangeInfo convertOverFragments() {
+        var maxNormalNodes = new Int2IntOpenHashMap();
+        var normalTalentIndices = new Int2ObjectOpenHashMap<IntList>();
+
+        for (var group : GameData.getTalentGroupDataTable()) {
+            maxNormalNodes.addTo(group.getCharId(), group.getNodeLimit());
+            var list = normalTalentIndices.computeIfAbsent(group.getCharId(), k -> new IntArrayList());
+            for (var talent : group.getTalents()) {
+                list.add(talent.getIndex());
+            }
+        }
+
+        var toConsume = new ItemParamMap();
+        var toGrant = new ItemParamMap();
+
+        for (var charDef : GameData.getCharacterDataTable()) {
+            int fragId = charDef.getFragmentsId();
+            int has = this.getItemCount(fragId);
+            if (has <= 0) {
+                continue;
+            }
+
+            var gradeDef = GameData.getCharGradeDataTable().get(charDef.getGrade());
+            if (gradeDef == null || gradeDef.getSubstituteItemId() <= 0 || gradeDef.getSubstituteItemQty() <= 0) {
+                continue;
+            }
+
+            var ch = this.getPlayer().getCharacters().getCharacterById(charDef.getId());
+            int compositeFragments = (ch == null) ? charDef.getRecruitmentQty() : 0;
+
+            int unlockedNormalNodes = 0;
+            if (ch != null) {
+                var indices = normalTalentIndices.get(charDef.getId());
+                if (indices != null) {
+                    for (int i = 0; i < indices.size(); i++) {
+                        if (ch.getTalents().isSet(indices.getInt(i))) {
+                            unlockedNormalNodes++;
+                        }
+                    }
+                }
+            }
+
+            int remainingNodes = Math.max(maxNormalNodes.get(charDef.getId()) - unlockedNormalNodes, 0);
+            int overflow = has - (remainingNodes * gradeDef.getFragmentsQty()) - compositeFragments;
+            if (overflow > 0) {
+                toConsume.add(fragId, overflow);
+                toGrant.add(gradeDef.getSubstituteItemId(), overflow * gradeDef.getSubstituteItemQty());
+            }
+        }
+
+        if (toConsume.isEmpty()) {
+            return null;
+        }
+
+        var change = new PlayerChangeInfo();
+        this.removeItems(toConsume, change);
+        this.addItems(toGrant, change);
         return change;
     }
     

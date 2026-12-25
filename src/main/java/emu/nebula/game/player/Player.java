@@ -8,6 +8,8 @@ import dev.morphia.annotations.Indexed;
 import emu.nebula.GameConstants;
 import emu.nebula.Nebula;
 import emu.nebula.data.GameData;
+import emu.nebula.data.resources.DemonAdvanceDef;
+import emu.nebula.data.resources.DictionaryEntryDef;
 import emu.nebula.data.resources.MallMonthlyCardDef;
 import emu.nebula.database.GameDatabaseObject;
 import emu.nebula.game.account.Account;
@@ -26,6 +28,7 @@ import emu.nebula.game.gacha.GachaManager;
 import emu.nebula.game.infinitytower.InfinityTowerManager;
 import emu.nebula.game.instance.InstanceManager;
 import emu.nebula.game.inventory.Inventory;
+import emu.nebula.game.inventory.ItemParamMap;
 import emu.nebula.game.mail.Mailbox;
 import emu.nebula.game.quest.QuestCondition;
 import emu.nebula.game.quest.QuestManager;
@@ -49,6 +52,8 @@ import emu.nebula.util.Utils;
 import emu.nebula.util.ints.String2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.ints.IntSet;
 
 import lombok.Getter;
 
@@ -88,9 +93,12 @@ public class Player implements GameDatabaseObject {
     
     private int level;
     private int exp;
+    private int worldClassStage = 1;
     private int energy;
+    private int energyBattery;
     private long energyLastUpdate;
     private int energyBuyCount;
+    private IntSet claimedDictionaryEntries;
    
     private int signInIndex;
     
@@ -175,8 +183,11 @@ public class Player implements GameDatabaseObject {
         this.musicList = new int[0];
         
         this.level = 1;
+        this.worldClassStage = 1;
         this.energy = 240;
+        this.energyBattery = 0;
         this.energyLastUpdate = this.createTime;
+        this.claimedDictionaryEntries = new IntOpenHashSet();
         this.monthlyCardExpireDays = new String2IntMap();
         this.monthlyCardLastRewardDays = new String2IntMap();
         this.newbieInfo = new Int2IntOpenHashMap();
@@ -615,17 +626,117 @@ public class Player implements GameDatabaseObject {
         long time = Nebula.getCurrentServerTime();
         
         // Calculate time diff
-        double diff = time - this.energyLastUpdate;
-        long bonusEnergy = (int) Math.floor(diff / GameConstants.ENERGY_REGEN_TIME);
+        long diff = Math.max(time - this.energyLastUpdate, 0);
         
         if (this.energy < GameConstants.MAX_ENERGY) {
-            this.energy = Math.min(this.energy + (int) bonusEnergy, GameConstants.MAX_ENERGY);
-            this.energyLastUpdate = (bonusEnergy * GameConstants.ENERGY_REGEN_TIME) + this.energyLastUpdate;
+            long bonusEnergy = diff / GameConstants.ENERGY_REGEN_TIME;
+            if (bonusEnergy > 0) {
+                this.energy = Math.min(this.energy + (int) bonusEnergy, GameConstants.MAX_ENERGY);
+                this.energyLastUpdate += bonusEnergy * GameConstants.ENERGY_REGEN_TIME;
+            }
+        } else if (this.energyBattery < GameConstants.ENERGY_BATTERY_MAX) {
+            long bonusBattery = diff / GameConstants.ENERGY_BATTERY_REGEN_TIME;
+            if (bonusBattery > 0) {
+                this.energyBattery = Math.min(this.energyBattery + (int) bonusBattery, GameConstants.ENERGY_BATTERY_MAX);
+                this.energyLastUpdate += bonusBattery * GameConstants.ENERGY_BATTERY_REGEN_TIME;
+            }
         } else {
             this.energyLastUpdate = time;
         }
         
         return this.energy;
+    }
+
+    public void setEnergyBattery(int energyBattery) {
+        this.energyBattery = Math.max(0, Math.min(energyBattery, GameConstants.ENERGY_BATTERY_MAX));
+        Nebula.getGameDatabase().update(this, this.getUid(), "energyBattery", this.energyBattery);
+    }
+
+    public PlayerChangeInfo extractEnergyBattery(int amount) {
+        this.getEnergy();
+
+        if (amount <= 0 || amount > this.energyBattery || this.energy + amount > GameConstants.ENERGY_OBTAIN_LIMIT) {
+            return null;
+        }
+
+        if (this.energyBattery == GameConstants.ENERGY_BATTERY_MAX) {
+            this.energyLastUpdate = Nebula.getCurrentServerTime();
+        }
+
+        this.energyBattery -= amount;
+        this.energy += amount;
+
+        Nebula.getGameDatabase().update(
+                this,
+                this.getUid(),
+                "energy", this.energy,
+                "energyLastUpdate", this.energyLastUpdate
+        );
+        Nebula.getGameDatabase().update(this, this.getUid(), "energyBattery", this.energyBattery);
+
+        var change = new PlayerChangeInfo();
+        change.add(this.getEnergyProto());
+        return change;
+    }
+
+    public PlayerChangeInfo claimDictionaryReward(int tabId, int index) {
+        var tab = GameData.getDictionaryTabDataTable().get(tabId);
+        if (tab == null) {
+            return null;
+        }
+
+        if (this.claimedDictionaryEntries == null) {
+            this.claimedDictionaryEntries = new IntOpenHashSet();
+        }
+
+        var rewards = new ItemParamMap();
+        boolean claimedAny = false;
+
+        if (index == 0) {
+            for (var entry : tab.getEntries()) {
+                if (this.claimedDictionaryEntries.add(entry.getId())) {
+                    if (entry.getItemId() > 0 && entry.getQty() > 0) {
+                        rewards.add(entry.getItemId(), entry.getQty());
+                    }
+                    claimedAny = true;
+                }
+            }
+        } else {
+            DictionaryEntryDef target = null;
+            for (var entry : tab.getEntries()) {
+                if (entry.getIndex() == index) {
+                    target = entry;
+                    break;
+                }
+            }
+            if (target == null || !this.claimedDictionaryEntries.add(target.getId())) {
+                return null;
+            }
+            if (target.getItemId() > 0 && target.getQty() > 0) {
+                rewards.add(target.getItemId(), target.getQty());
+            }
+            claimedAny = true;
+        }
+
+        if (!claimedAny) {
+            return null;
+        }
+
+        Nebula.getGameDatabase().update(this, this.getUid(), "claimedDictionaryEntries", this.claimedDictionaryEntries);
+        return this.getInventory().addItems(rewards);
+    }
+
+    public PlayerChangeInfo advanceWorldClass() {
+        DemonAdvanceDef cur = GameData.getDemonAdvanceDataTable().get(this.worldClassStage);
+        DemonAdvanceDef next = GameData.getDemonAdvanceDataTable().get(this.worldClassStage + 1);
+        if (cur == null || next == null || this.level < cur.getMaxLevel()) {
+            return null;
+        }
+
+        this.worldClassStage++;
+        Nebula.getGameDatabase().update(this, this.getUid(), "worldClassStage", this.worldClassStage);
+
+        return cur.getRewards().isEmpty() ? new PlayerChangeInfo() : this.getInventory().addItems(cur.getRewards());
     }
     
     public PlayerChangeInfo addEnergy(int amount, PlayerChangeInfo change) {
@@ -677,13 +788,12 @@ public class Player implements GameDatabaseObject {
         
         // Save to database
         Nebula.getGameDatabase().update(
-                this, 
-                this.getUid(), 
-                "energy", 
-                this.getEnergy(), 
-                "energyLastUpdate", 
-                this.getEnergyLastUpdate()
+                this,
+                this.getUid(),
+                "energy", this.energy,
+                "energyLastUpdate", this.energyLastUpdate
         );
+        Nebula.getGameDatabase().update(this, this.getUid(), "energyBattery", this.energyBattery);
         
         // Add to change
         change.add(this.getEnergyProto());
@@ -913,6 +1023,16 @@ public class Player implements GameDatabaseObject {
         if (this.newbieInfo == null) {
             this.newbieInfo = new Int2IntOpenHashMap();
             Nebula.getGameDatabase().update(this, this.getUid(), "newbieInfo", this.newbieInfo);
+        }
+
+        if (this.claimedDictionaryEntries == null) {
+            this.claimedDictionaryEntries = new IntOpenHashSet();
+            Nebula.getGameDatabase().update(this, this.getUid(), "claimedDictionaryEntries", this.claimedDictionaryEntries);
+        }
+
+        if (this.worldClassStage <= 0) {
+            this.worldClassStage = 1;
+            Nebula.getGameDatabase().update(this, this.getUid(), "worldClassStage", this.worldClassStage);
         }
         
         // Players should not have character honor titles in their honor list
@@ -1399,9 +1519,11 @@ public class Player implements GameDatabaseObject {
                     .setTabId(dictionaryData.getId());
             
             for (var entry : dictionaryData.getEntries()) {
+                // shortcut: DictionaryEntry.json has no client unlock conditions; expose entries as claimable until claimed
+                int status = this.claimedDictionaryEntries != null && this.claimedDictionaryEntries.contains(entry.getId()) ? 2 : 1;
                 var entryProto = DictionaryEntry.newInstance()
                         .setIndex(entry.getIndex())
-                        .setStatus(2); // 2 = complete
+                        .setStatus(status);
                 
                 dictionaryProto.addEntries(entryProto);
             }
@@ -1477,13 +1599,28 @@ public class Player implements GameDatabaseObject {
     }
     
     public Energy getEnergyProto() {
-        long nextDuration = Math.max(GameConstants.ENERGY_REGEN_TIME - (Nebula.getCurrentServerTime() - getEnergyLastUpdate()), 1);
+        int primary = this.getEnergy();
+        long elapsed = Math.max(Nebula.getCurrentServerTime() - getEnergyLastUpdate(), 0);
+        boolean isPrimary;
+        long nextDuration;
+
+        if (primary < GameConstants.MAX_ENERGY) {
+            isPrimary = true;
+            nextDuration = Math.max(GameConstants.ENERGY_REGEN_TIME - elapsed, 1);
+        } else if (this.energyBattery < GameConstants.ENERGY_BATTERY_MAX) {
+            isPrimary = false;
+            nextDuration = Math.max(GameConstants.ENERGY_BATTERY_REGEN_TIME - elapsed, 1);
+        } else {
+            isPrimary = false;
+            nextDuration = 0;
+        }
         
         var proto = Energy.newInstance()
                 .setUpdateTime(this.getEnergyLastUpdate())
                 .setNextDuration(nextDuration)
-                .setPrimary(this.getEnergy())
-                .setIsPrimary(true);
+                .setPrimary(primary)
+                .setSecondary(this.energyBattery)
+                .setIsPrimary(isPrimary);
         
         return proto;
     }

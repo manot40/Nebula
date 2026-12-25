@@ -32,6 +32,9 @@ public class GameConstants {
     // Energy
     public static final int MAX_ENERGY = 240;
     public static final int ENERGY_REGEN_TIME = 360; // Timeunit = Seconds
+    public static final int ENERGY_BATTERY_MAX = 2400;
+    public static final int ENERGY_BATTERY_REGEN_TIME = 1080; // Timeunit = Seconds
+    public static final int ENERGY_OBTAIN_LIMIT = 999;
     
     // Characters
     public static final int CHARACTER_MAX_GEMS_PER_SLOT = 4;

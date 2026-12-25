@@ -12,6 +12,8 @@ public class DictionaryEntryDef extends BaseDef {
     private int Id;
     private int Tab;
     private int Index;
+    private int ItemId;
+    private int Qty;
     
     @Override
     public int getId() {

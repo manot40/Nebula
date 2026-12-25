@@ -26,17 +26,6 @@ All initial quick-win items (energy purchase pricing/count/insufficient currency
 
 ## 2. Missing requests by system
 
-### Core progression and quests
-
-| System | Missing requests | Related tables |
-| :--- | :--- | :--- |
-| Tour guide quests | `quest_tour_guide_reward_receive` (4201), `quest_tour_guide_group_reward_receive` (4216) | `TourGuideQuest`, `TourGuideQuestGroup` |
-| Assist quests | `quest_assist_reward_receive` (4225), `quest_assist_group_reward_receive` (4228) | `AssistQuest`, `AssistQuestGroup` |
-| Dictionary | `dictionary_reward_receive` (4207) | `DictionaryEntry` (already loaded) |
-| World class | `player_world_class_advance` (1051) | `WorldClass`, `DemonAdvance` |
-| Energy | `energy_extract` (8004) | — |
-| Fragments | `fragments_convert` (1110) | — |
-
 ### Characters
 
 | System | Missing requests | Related tables |
@@ -182,3 +171,11 @@ grep -rnE "TODO|FIXME" src/main/java
 ```
 
 When you close a gap, delete its entry in the same PR. If you learned a protocol quirk or finished only part of a mode, record that in a `docs/gameplay/` state doc. After a version bump, rerun the audits and update the snapshot line.
+
+### Recording assumptions and shortcuts
+
+Do **not** silently treat inferred server behavior as full parity. Whenever an implementation fills a gap that client Lua or `resources/bin/` cannot prove (missing unlock/completion conditions, unverified validation/limits, omitted optional rewards, or temporary defaults):
+
+1. Mark the code with `// shortcut: <what is assumed or omitted>, <when to replace it>`.
+2. List every assumption explicitly in the PR description / final reply (separating client-proven facts from inferred rules).
+3. If the assumption leaves observable gameplay behavior incomplete, keep or add a **Partial** entry in Section 4 (or in a `docs/gameplay/` state doc) instead of declaring it fully closed.

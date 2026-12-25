@@ -32,6 +32,7 @@ public class CharacterDef extends BaseDef {
 
     private int FragmentsId;
     private int TransformQty;
+    private int RecruitmentQty;
     
     private int[] GemSlots;
     

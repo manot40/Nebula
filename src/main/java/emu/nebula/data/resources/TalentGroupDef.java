@@ -14,6 +14,7 @@ public class TalentGroupDef extends BaseDef {
     private int Id;
     private int CharId;
     private int PreGroup;
+    private int NodeLimit;
     
     @Setter
     private transient TalentDef mainTalent;

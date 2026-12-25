@@ -13,6 +13,7 @@ import emu.nebula.Nebula;
 import emu.nebula.data.GameData;
 import emu.nebula.data.resources.GuideMissionChapterDef;
 import emu.nebula.data.resources.StarTowerBookEventRewardDef;
+import emu.nebula.data.resources.TourGuideQuestGroupDef;
 import emu.nebula.data.resources.WorldClassDef;
 import emu.nebula.database.GameDatabaseObject;
 import emu.nebula.game.inventory.ItemParamMap;
@@ -22,10 +23,16 @@ import emu.nebula.game.player.PlayerManager;
 import emu.nebula.net.NetMsgId;
 import emu.nebula.proto.GuideMissionInfoOuterClass.GuideMissionChapter;
 import emu.nebula.proto.GuideMissionInfoOuterClass.GuideMissionInfo;
+import emu.nebula.proto.PlayerData.AssistInfo;
 import emu.nebula.proto.PlayerData.PlayerInfo;
+import emu.nebula.proto.Public.ItemTpl;
 import emu.nebula.proto.Public.QuestState;
+import emu.nebula.proto.QuestAssistGroupRewardReceive.AssistGroupRewardResp;
+import emu.nebula.proto.QuestTourGuideRewardReceive.TourGuideQuestRewardResp;
+import emu.nebula.proto.QuestTowerGuideGroupRewardReceive.TourGuideQuestGroupRewardResp;
 import emu.nebula.util.Bitset;
 
+import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -54,6 +61,10 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
     // Claimed daily rewards
     @Getter(AccessLevel.NONE) private boolean dailyShopReward;
     @Getter(AccessLevel.NONE) private boolean dailyMallReward;
+
+    // Tour guide & assist quest group progress
+    private int tourGuideQuestGroup;
+    private Int2IntMap assistQuestGroups;
     
     @Deprecated // Morphia only
     public QuestManager() {
@@ -67,10 +78,13 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
         this.claimedWeeklyIds = new IntOpenHashSet();
         this.list = new HashMap<>();
         this.levelRewards = new Bitset();
+        this.assistQuestGroups = new Int2IntOpenHashMap();
         
         this.initStarTowerQuests();
         this.initStarTowerBookEventQuests();
         this.initGuideMissionQuests();
+        this.initTourGuideQuests();
+        this.initAssistQuests();
         
         this.resetDailyQuests(true);
         
@@ -879,6 +893,11 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
             this.claimedWeeklyIds = new IntOpenHashSet();
             shouldSave = true;
         }
+
+        if (this.assistQuestGroups == null) {
+            this.assistQuestGroups = new Int2IntOpenHashMap();
+            shouldSave = true;
+        }
         
         // Fix quest lists
         if (this.getList() == null) {
@@ -889,6 +908,9 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
             // We do not need to save here because QuestManager::resetDailyQuests will save to the database
             this.initStarTowerQuests();
             this.initStarTowerBookEventQuests();
+            this.initGuideMissionQuests();
+            this.initTourGuideQuests();
+            this.initAssistQuests();
             
             // Reset daily quests
             this.resetDailyQuests(true);
@@ -904,6 +926,14 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
             }
 
             if (this.initGuideMissionQuests()) {
+                changed = true;
+            }
+
+            if (this.initTourGuideQuests()) {
+                changed = true;
+            }
+
+            if (this.initAssistQuests()) {
                 changed = true;
             }
             
@@ -1072,6 +1102,200 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
         return this.getPlayer().getInventory().addItems(rewards);
     }
 
+    // Tour Guide & Assist Quests
+
+    public synchronized boolean initTourGuideQuests() {
+        boolean changed = false;
+
+        for (var data : GameData.getTourGuideQuestDataTable()) {
+            var quest = this.getList().get(data.getQuestKey());
+            if (quest == null) {
+                quest = this.addQuest(new GameQuest(data));
+                // shortcut: TourGuideQuest.json lacks CompleteCond; wire triggers when custom param defs are added
+                quest.setProgress(1);
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    public synchronized boolean initAssistQuests() {
+        boolean changed = false;
+
+        for (var data : GameData.getAssistQuestDataTable()) {
+            var quest = this.getList().get(data.getQuestKey());
+            if (quest == null) {
+                quest = this.addQuest(new GameQuest(data));
+                // shortcut: AssistQuest.json lacks CompleteCond; wire triggers when custom param defs are added
+                quest.setProgress(1);
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    private TourGuideQuestGroupDef findTourGuideGroupByOrder(int order) {
+        for (var group : GameData.getTourGuideQuestGroupDataTable()) {
+            if (group.getOrder() == order) {
+                return group;
+            }
+        }
+        return null;
+    }
+
+    public synchronized TourGuideQuestRewardResp claimTourGuideQuestReward(int questId) {
+        var curGroup = this.findTourGuideGroupByOrder(this.tourGuideQuestGroup + 1);
+        if (curGroup == null) {
+            return null;
+        }
+
+        var rewards = new ItemParamMap();
+        boolean claimedAny = false;
+
+        if (questId == 0) {
+            for (var def : GameData.getTourGuideQuestDataTable()) {
+                if (def.getOrder() != curGroup.getId()) {
+                    continue;
+                }
+                var quest = this.getList().get(def.getQuestKey());
+                if (quest != null && quest.canClaim()) {
+                    quest.setClaimed(true);
+                    this.saveQuest(quest);
+                    rewards.add(def.getRewards());
+                    claimedAny = true;
+                }
+            }
+        } else {
+            var def = GameData.getTourGuideQuestDataTable().get(questId);
+            if (def == null || def.getOrder() != curGroup.getId()) {
+                return null;
+            }
+            var quest = this.getList().get(def.getQuestKey());
+            if (quest == null || !quest.canClaim()) {
+                return null;
+            }
+            quest.setClaimed(true);
+            this.saveQuest(quest);
+            rewards.add(def.getRewards());
+            claimedAny = true;
+        }
+
+        if (!claimedAny) {
+            return null;
+        }
+
+        var change = this.getPlayer().getInventory().addItems(rewards);
+        var resp = TourGuideQuestRewardResp.newInstance().setChange(change.toProto());
+        for (var entry : rewards.entries()) {
+            resp.addRewards(ItemTpl.newInstance().setTid(entry.getIntKey()).setQty(entry.getIntValue()));
+        }
+        return resp;
+    }
+
+    public synchronized TourGuideQuestGroupRewardResp claimTourGuideGroupReward() {
+        var curGroup = this.findTourGuideGroupByOrder(this.tourGuideQuestGroup + 1);
+        if (curGroup == null) {
+            return null;
+        }
+
+        for (var def : GameData.getTourGuideQuestDataTable()) {
+            if (def.getOrder() != curGroup.getId()) {
+                continue;
+            }
+            var quest = this.getList().get(def.getQuestKey());
+            if (quest == null || !quest.isClaimed()) {
+                return null;
+            }
+        }
+
+        this.tourGuideQuestGroup++;
+        Nebula.getGameDatabase().update(this, this.getUid(), "tourGuideQuestGroup", this.tourGuideQuestGroup);
+
+        var change = this.getPlayer().getInventory().addItems(curGroup.getRewards());
+        var resp = TourGuideQuestGroupRewardResp.newInstance().setChange(change.toProto());
+        for (var entry : curGroup.getRewards().entries()) {
+            resp.addRewards(ItemTpl.newInstance().setTid(entry.getIntKey()).setQty(entry.getIntValue()));
+        }
+        return resp;
+    }
+
+    public synchronized PlayerChangeInfo claimAssistQuestReward(int groupId, int questId) {
+        var rewards = new ItemParamMap();
+        boolean claimedAny = false;
+
+        if (questId == 0 && groupId != 0) {
+            for (var def : GameData.getAssistQuestDataTable()) {
+                if (def.getQuestGroup() != groupId) {
+                    continue;
+                }
+                var quest = this.getList().get(def.getQuestKey());
+                if (quest != null && quest.canClaim()) {
+                    quest.setClaimed(true);
+                    this.saveQuest(quest);
+                    rewards.add(def.getRewards());
+                    claimedAny = true;
+                }
+            }
+        } else if (questId != 0) {
+            var def = GameData.getAssistQuestDataTable().get(questId);
+            if (def == null) {
+                return null;
+            }
+            var quest = this.getList().get(def.getQuestKey());
+            if (quest == null || !quest.canClaim()) {
+                return null;
+            }
+            quest.setClaimed(true);
+            this.saveQuest(quest);
+            rewards.add(def.getRewards());
+            claimedAny = true;
+        }
+
+        if (!claimedAny) {
+            return null;
+        }
+
+        return this.getPlayer().getInventory().addItems(rewards);
+    }
+
+    public synchronized AssistGroupRewardResp claimAssistGroupReward(int groupId) {
+        var def = GameData.getAssistQuestGroupDataTable().get(groupId);
+        if (def == null) {
+            return null;
+        }
+
+        if (this.assistQuestGroups == null) {
+            this.assistQuestGroups = new Int2IntOpenHashMap();
+        }
+
+        int lastClaimed = this.assistQuestGroups.get(def.getAttributeId());
+        if (lastClaimed >= groupId) {
+            return null;
+        }
+        if (def.getPreGroup() > 0 && lastClaimed != def.getPreGroup()) {
+            return null;
+        }
+
+        for (var q : GameData.getAssistQuestDataTable()) {
+            if (q.getQuestGroup() != groupId) {
+                continue;
+            }
+            var quest = this.getList().get(q.getQuestKey());
+            if (quest == null || !quest.isClaimed()) {
+                return null;
+            }
+        }
+
+        this.assistQuestGroups.put(def.getAttributeId(), groupId);
+        Nebula.getGameDatabase().update(this, this.getUid(), "assistQuestGroups." + def.getAttributeId(), groupId);
+
+        // shortcut: ShowBuildId StarTowerBuildInfo grant on groups 1005/2005 omitted; client handles null BuildInfo
+        var change = this.getPlayer().getInventory().addItems(def.getRewards());
+        return AssistGroupRewardResp.newInstance().setChange(change.toProto());
+    }
+
     /**
      * Persists a single quest to the database
      */
@@ -1103,7 +1327,14 @@ public class QuestManager extends PlayerManager implements GameDatabaseObject {
             .getMutableWorldClassReward()
             .setFlag(this.getLevelRewards().toBigEndianByteArray());
         
-        // Force claim tour guide
-        proto.setTourGuideQuestGroup(9);
+        // Tour guide & assist group progress
+        proto.setTourGuideQuestGroup(this.tourGuideQuestGroup);
+        if (this.assistQuestGroups != null) {
+            for (var entry : this.assistQuestGroups.int2IntEntrySet()) {
+                proto.addAssists(AssistInfo.newInstance()
+                        .setAttribute(entry.getIntKey())
+                        .setGroup(entry.getIntValue()));
+            }
+        }
     }
 }

@@ -8,6 +8,7 @@ public class GameData {
     // ===== Characters =====
     @Getter private static DataTable<CharacterDef> CharacterDataTable = new DataTable<>();
     @Getter private static DataTable<CharacterAdvanceDef> CharacterAdvanceDataTable = new DataTable<>();
+    @Getter private static DataTable<CharGradeDef> CharGradeDataTable = new DataTable<>();
     @Getter private static DataTable<CharRaritySequenceDef> CharRaritySequenceDataTable = new DataTable<>();
     @Getter private static DataTable<CharacterSkillUpgradeDef> CharacterSkillUpgradeDataTable = new DataTable<>();
     @Getter private static DataTable<CharacterUpgradeDef> CharacterUpgradeDataTable = new DataTable<>();
@@ -183,6 +184,7 @@ public class GameData {
 
     // ===== Misc =====
     @Getter private static DataTable<WorldClassDef> WorldClassDataTable = new DataTable<>();
+    @Getter private static DataTable<DemonAdvanceDef> DemonAdvanceDataTable = new DataTable<>();
     @Getter private static DataTable<GuideGroupDef> GuideGroupDataTable = new DataTable<>();
     @Getter private static DataTable<HandbookDef> HandbookDataTable = new DataTable<>();
     @Getter private static DataTable<SignInDef> SignInDataTable = new DataTable<>();
@@ -266,4 +268,10 @@ public class GameData {
     @Getter private static DataTable<GuideMissionChapterDef> GuideMissionChapterDataTable = new DataTable<>();
     @Getter private static DataTable<GuideMissionQuestGroupDef> GuideMissionQuestGroupDataTable = new DataTable<>();
     @Getter private static DataTable<GuideMissionQuestDef> GuideMissionQuestDataTable = new DataTable<>();
+
+    // ===== Tour Guide & Assist Quests =====
+    @Getter private static DataTable<TourGuideQuestDef> TourGuideQuestDataTable = new DataTable<>();
+    @Getter private static DataTable<TourGuideQuestGroupDef> TourGuideQuestGroupDataTable = new DataTable<>();
+    @Getter private static DataTable<AssistQuestDef> AssistQuestDataTable = new DataTable<>();
+    @Getter private static DataTable<AssistQuestGroupDef> AssistQuestGroupDataTable = new DataTable<>();
 }
