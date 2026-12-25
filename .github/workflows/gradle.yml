@@ -2,7 +2,7 @@ name: Nebula Nightly
 
 on:
   push:
-    branches: [ "dev" ]
+    branches: [ "dev", "feat/game-system-parity-gap-closure-waves" ]
 
 jobs:
   build:
