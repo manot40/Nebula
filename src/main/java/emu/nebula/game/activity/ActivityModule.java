@@ -115,6 +115,8 @@ public class ActivityModule extends GameContextModule {
         this.activities.add(2010502);
         this.activities.add(2010503);
         this.activities.add(2010504);
+        this.activities.add(400021); // Cozy Cookie House (Gingerbread)
+        this.activities.add(600005); // Summit Show (TrekkerVersus)
         
         // ===== Joint Drills (Finale Echoing) =====
         // Register one season at a time (configured or latest started) so the client does not
@@ -146,9 +148,6 @@ public class ActivityModule extends GameContextModule {
 
         // Through Hostile Depths (beta)
         //this.activities.add(900001); // Causes soft lock in event screen
-        
-        // Trekker versus (broken)
-        //this.activities.add(600001);
         
         // 1st anniversary
         //this.activities.add(301051);

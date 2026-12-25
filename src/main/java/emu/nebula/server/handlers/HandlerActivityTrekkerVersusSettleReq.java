@@ -24,7 +24,7 @@ public class HandlerActivityTrekkerVersusSettleReq extends NetHandler {
         }
         
         // Settle
-        activity.settle(req.getPassed(), req.getTime());
+        activity.settle(req.getPassed());
         
         // Handle client events for achievements
         session.getPlayer().getAchievementManager().handleClientEvents(req.getEvents());

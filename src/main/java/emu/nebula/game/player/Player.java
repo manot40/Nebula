@@ -14,6 +14,7 @@ import emu.nebula.game.account.Account;
 import emu.nebula.game.achievement.AchievementCondition;
 import emu.nebula.game.achievement.AchievementManager;
 import emu.nebula.game.activity.ActivityManager;
+import emu.nebula.game.activity.type.GingerbreadActivity;
 import emu.nebula.game.agent.AgentManager;
 import emu.nebula.game.battlepass.BattlePassManager;
 import emu.nebula.game.character.CharacterStorage;
@@ -637,6 +638,12 @@ public class Player implements GameDatabaseObject {
         
         // Trigger trace hunt
         this.getTraceHuntManager().onSpendEnergy(amount, change);
+
+        // Trigger gingerbread cookie dough gain
+        var gingerbread = this.getActivityManager().getFirstActivity(GingerbreadActivity.class);
+        if (gingerbread != null) {
+            gingerbread.onSpendEnergy(amount, change);
+        }
         
         // Complete
         return change;
@@ -1163,6 +1170,21 @@ public class Player implements GameDatabaseObject {
     
     // Proto
 
+    public HonorInfo getHonorInfo(int honorId) {
+        var info = HonorInfo.newInstance();
+        
+        if (honorId != 0) {
+            info.setId(honorId);
+        }
+        
+        // Inventory is not loaded for offline players
+        if (this.getInventory() != null && this.getInventory().getHonorLevels().containsKey(honorId)) {
+            info.setAffinityLV(this.getInventory().getHonorLevels().get(honorId));
+        }
+        
+        return info;
+    }
+
     public PlayerInfo toProto() {
         PlayerInfo proto = PlayerInfo.newInstance()
                 .setServerTs(Nebula.getCurrentServerTime())
@@ -1202,16 +1224,16 @@ public class Player implements GameDatabaseObject {
         
         // Set honor
         for (int honorId : this.getHonor()) {
-            var info = HonorInfo.newInstance();
-            
-            if (honorId != 0) {
-                info.setId(honorId);
-            }
-            
-            proto.addHonors(info);
+            proto.addHonors(this.getHonorInfo(honorId));
         }
         
         this.getInventory().getAllHonorTitles().forEach(proto::addHonorList);
+        
+        for (var entry : this.getInventory().getHonorLevels().int2IntEntrySet()) {
+            proto.addActivityHonors(ActivityHonor.newInstance()
+                    .setId(entry.getIntKey())
+                    .setLv(entry.getIntValue()));
+        }
         
         // Set world class
         proto.getMutableWorldClass()
@@ -1415,10 +1437,7 @@ public class Player implements GameDatabaseObject {
         }
         
         for (int honorId : this.getHonor()) {
-            var info = HonorInfo.newInstance()
-                    .setId(honorId);
-            
-            proto.addHonors(info);
+            proto.addHonors(this.getHonorInfo(honorId));
         }
         
         return proto;
