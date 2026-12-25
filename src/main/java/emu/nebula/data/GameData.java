@@ -239,6 +239,7 @@ public class GameData {
     
     // Activity: Story
     @Getter private static DataTable<ActivityStoryDef> ActivityStoryDataTable = new DataTable<>();
+    @Getter private static DataTable<ActivityStoryChapterDef> ActivityStoryChapterDataTable = new DataTable<>();
 
     // Activity: Shop
     @Getter private static DataTable<ActivityShopDef> ActivityShopDataTable = new DataTable<>();
