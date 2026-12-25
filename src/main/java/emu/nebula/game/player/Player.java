@@ -191,6 +191,10 @@ public class Player implements GameDatabaseObject {
         this.monthlyCardExpireDays = new String2IntMap();
         this.monthlyCardLastRewardDays = new String2IntMap();
         this.newbieInfo = new Int2IntOpenHashMap();
+        this.newbieInfo.put(GameConstants.INTRO_GUIDE_ID, -1);
+        if (Nebula.getConfig().getServerOptions().skipIntro) {
+            this.completeAllGuideGroups();
+        }
         
         // Setup inventory
         this.inventory = new Inventory(this);
@@ -542,6 +546,28 @@ public class Player implements GameDatabaseObject {
         }
         this.newbieInfo.put(groupId, stepId);
         Nebula.getGameDatabase().update(this, this.getUid(), "newbieInfo." + groupId, stepId);
+    }
+
+    private void completeAllGuideGroups() {
+        if (this.newbieInfo == null) {
+            this.newbieInfo = new Int2IntOpenHashMap();
+        }
+        this.newbieInfo.put(GameConstants.INTRO_GUIDE_ID, -1);
+        for (var guide : GameData.getGuideGroupDataTable()) {
+            this.newbieInfo.put(guide.getId(), -1);
+        }
+    }
+
+    private boolean hasIncompleteGuideGroups() {
+        if (this.newbieInfo == null || this.newbieInfo.getOrDefault(GameConstants.INTRO_GUIDE_ID, 0) != -1) {
+            return true;
+        }
+        for (var guide : GameData.getGuideGroupDataTable()) {
+            if (this.newbieInfo.getOrDefault(guide.getId(), 0) != -1) {
+                return true;
+            }
+        }
+        return false;
     }
     
     public int getMaxExp() {
@@ -1020,9 +1046,16 @@ public class Player implements GameDatabaseObject {
             Nebula.getGameDatabase().update(this, this.getUid(), "monthlyCardLastRewardDays", this.monthlyCardLastRewardDays);
         }
 
-        if (this.newbieInfo == null) {
-            this.newbieInfo = new Int2IntOpenHashMap();
-            Nebula.getGameDatabase().update(this, this.getUid(), "newbieInfo", this.newbieInfo);
+        // shortcut: legacy accounts predate persisted newbieInfo (or got migrated to {} on 7f04422..60a433d);
+        // seed all GuideGroups as completed (-1) so established accounts aren't forced through first-time tutorials
+        boolean skipIntro = Nebula.getConfig().getServerOptions().skipIntro;
+        boolean legacyNoNewbieInfo = this.newbieInfo == null;
+        boolean migratedEstablishedWithoutIntro = this.newbieInfo != null
+                && !this.newbieInfo.containsKey(GameConstants.INTRO_GUIDE_ID)
+                && (this.level > 1 || this.getCharacters().getCharacterCollection().size() > 3);
+        if (legacyNoNewbieInfo || migratedEstablishedWithoutIntro || (skipIntro && this.hasIncompleteGuideGroups())) {
+            this.completeAllGuideGroups();
+            this.save();
         }
 
         if (this.claimedDictionaryEntries == null) {
