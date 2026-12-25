@@ -53,6 +53,7 @@ public class GameData {
     @Getter private static DataTable<PlayerHeadFrameDef> PlayerHeadFrameDataTable = new DataTable<>();
     @Getter private static DataTable<TitleDef> TitleDataTable = new DataTable<>();
     @Getter private static DataTable<HonorDef> HonorDataTable = new DataTable<>();
+    @Getter private static DataTable<HonorLevelDef> HonorLevelDataTable = new DataTable<>();
     @Getter private static DataTable<DropDef> DropDataTable = new DataTable<>();
     
     // ===== Shops =====
@@ -235,4 +236,18 @@ public class GameData {
     @Getter private static DataTable<ActivityShopDef> ActivityShopDataTable = new DataTable<>();
     @Getter private static DataTable<ActivityShopControlDef> ActivityShopControlDataTable = new DataTable<>();
     @Getter private static DataTable<ActivityGoodsDef> ActivityGoodsDataTable = new DataTable<>();
+
+    // Activity: Gingerbread (Cozy Cookie House)
+    @Getter private static DataTable<GingerbreadControlDef> GingerbreadControlDataTable = new DataTable<>();
+    @Getter private static DataTable<GingerbreadQuestDef> GingerbreadQuestDataTable = new DataTable<>();
+
+    // Activity: Trekker Versus (Summit Show)
+    @Getter private static DataTable<TravelerDuelChallengeControlDef> TravelerDuelChallengeControlDataTable = new DataTable<>();
+    @Getter private static DataTable<TravelerDuelChallengeAffixDef> TravelerDuelChallengeAffixDataTable = new DataTable<>();
+    @Getter private static DataTable<TravelerDuelChallengeQuestDef> TravelerDuelChallengeQuestDataTable = new DataTable<>();
+    @Getter private static DataTable<TravelerDuelFansLevelDef> TravelerDuelFansLevelDataTable = new DataTable<>();
+    @Getter private static DataTable<TravelerDuelHotValueItemDef> TravelerDuelHotValueItemDataTable = new DataTable<>();
+    @Getter private static DataTable<TravelerDuelHotValueRewardsDef> TravelerDuelHotValueRewardsDataTable = new DataTable<>();
+    @Getter private static DataTable<TravelerDuelIdleRewardsDef> TravelerDuelIdleRewardsDataTable = new DataTable<>();
+    @Getter private static DataTable<TravelerDuelTargetDef> TravelerDuelTargetDataTable = new DataTable<>();
 }

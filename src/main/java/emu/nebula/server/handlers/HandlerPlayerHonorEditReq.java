@@ -4,7 +4,6 @@ import emu.nebula.net.NetHandler;
 import emu.nebula.net.NetMsgId;
 import emu.nebula.proto.Notify.HonorChangeNotify;
 import emu.nebula.proto.PlayerHonorEdit.PlayerHonorEditReq;
-import emu.nebula.proto.Public.HonorInfo;
 import emu.nebula.proto.Public.Nil;
 import emu.nebula.net.HandlerId;
 import emu.nebula.net.GameSession;
@@ -28,7 +27,7 @@ public class HandlerPlayerHonorEditReq extends NetHandler {
         var proto = HonorChangeNotify.newInstance();
         
         for (int id : session.getPlayer().getHonor()) {
-            proto.addHonors(HonorInfo.newInstance().setId(id));
+            proto.addHonors(session.getPlayer().getHonorInfo(id));
         }
         
         session.getPlayer().addNextPackage(

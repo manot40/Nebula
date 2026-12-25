@@ -57,6 +57,13 @@ public abstract class GameActivity {
         
     }
     
+    /**
+     * Called once when the activity is no longer active, right before its data is deleted
+     */
+    public void onEnd() {
+        
+    }
+    
     // Proto
     
     public Activity toProto() {

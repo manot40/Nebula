@@ -18,6 +18,8 @@ import emu.nebula.proto.Notify.Skin;
 import emu.nebula.proto.Public.*;
 import emu.nebula.util.Utils;
 import emu.nebula.util.ints.String2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntCollection;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
@@ -42,6 +44,7 @@ public class Inventory extends PlayerManager implements GameDatabaseObject {
     private IntSet avatarFrames;
     private IntSet titles;
     private IntSet honorList;
+    private Int2IntMap honorLevels = new Int2IntOpenHashMap(); // Honor titles with levels
     
     // Buy limit
     private ItemParamMap shopBuyCount;
@@ -340,9 +343,28 @@ public class Inventory extends PlayerManager implements GameDatabaseObject {
         return true;
     }
     
+    /**
+     * Adds an honor title with levels, or raises its level if we already have it
+     */
+    public boolean addLevelHonor(int id, int level) {
+        // An invalid level would break the title on the client
+        if (level <= this.getHonorLevels().get(id) || GameData.getHonorLevelDataTable().get(id * 100 + level) == null) {
+            return false;
+        }
+        
+        // Add
+        this.getHonorLevels().put(id, level);
+        
+        // Save to database
+        Nebula.getGameDatabase().update(this, this.getUid(), "honorLevels." + id, level);
+        
+        // Success
+        return true;
+    }
+    
     public boolean hasHonor(int id) {
         // Check if honor title is default or if the player owns it
-        if (id == GameConstants.DEFAULT_HONOR_ID || this.getHonorList().contains(id)) {
+        if (id == GameConstants.DEFAULT_HONOR_ID || this.getHonorList().contains(id) || this.getHonorLevels().containsKey(id)) {
             return true;
         }
         
@@ -655,6 +677,17 @@ public class Inventory extends PlayerManager implements GameDatabaseObject {
                     // Add to change info
                     var proto = Honor.newInstance()
                             .setNewId(id);
+                    
+                    change.add(proto);
+                }
+            }
+            case LevelHonor -> {
+                // The item amount is the level of the title
+                if (this.addLevelHonor(id, amount)) {
+                    // Add to change info
+                    var proto = Honor.newInstance()
+                            .setNewId(id)
+                            .setLevel(amount);
                     
                     change.add(proto);
                 }

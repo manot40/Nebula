@@ -81,16 +81,17 @@ public class ActivityManager extends PlayerManager implements GameDatabaseObject
                 continue;
             }
             
+            // Set data
+            activity.setData(data);
+            activity.setManager(this);
+            
             // Remove activities that are not in the activity module
             if (!Nebula.getGameContext().getActivityModule().getActivities().contains(activity.getId())) {
+                activity.onEnd();
                 it.remove();
                 this.queueSave = true;
                 continue;
             }
-            
-            // Set data
-            activity.setData(data);
-            activity.setManager(this);
         }
         
         // Load activities
@@ -142,6 +143,7 @@ public class ActivityManager extends PlayerManager implements GameDatabaseObject
             case Soldier -> new SoldierActivity(this, data);
             case MallLogin -> new MallLoginActivity(this, data);
             case SignIn -> new SignInActivity(this, data);
+            case Gingerbread -> new GingerbreadActivity(this, data);
             default -> null;
         };
         
